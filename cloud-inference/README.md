@@ -35,7 +35,8 @@ Choose one by entering its number. To skip the menu, pass a model path with
 
 ## 2. Install local dependencies (Windows PowerShell)
 
-Use Python 3.11-3.13. From the repository root:
+Use Python 3.11-3.13 (3.14 also installs with the pinned CUDA 12.6 wheels).
+From the repository root:
 
 ```powershell
 python -m venv .\cloud-inference\.venv
@@ -44,11 +45,19 @@ python -m pip install --upgrade pip
 python -m pip install -r .\cloud-inference\requirements.txt
 ```
 
-This requirements file installs the CUDA 12.4 build of PyTorch and its
-matching TorchVision. For an NVIDIA GPU, the included PyTorch runtime is
-enough; you do not need to install the full CUDA Toolkit separately. The
-Windows NVIDIA driver must support CUDA 12.4 or newer. The configured GTX
-1650 and driver 555.97 were verified with this setup.
+This requirements file installs the CUDA 12.6 build of PyTorch and its matching
+TorchVision. For an NVIDIA GPU, the included PyTorch runtime is enough; you do
+not need to install the full CUDA Toolkit separately. The Windows NVIDIA driver
+must support CUDA 12.6 or newer. The configured GTX 1650 and driver 555.97 were
+verified with this setup.
+
+The pinned pair (`torch==2.9.1+cu126`, `torchvision==0.24.1+cu126`) has wheels
+for Python 3.10 up to 3.14, so it also installs on a newer interpreter. If pip
+still reports `No matching distribution found for torch`, check
+`python --version`: the older CUDA 12.4 wheels stopped at torch 2.6.0 and have
+no Python 3.14 build at all. Install into the virtual environment from the
+steps above rather than an Anaconda base environment, where pip falls back to a
+user install and mixes with conda packages.
 
 If PowerShell prevents environment activation, run the venv interpreter
 directly instead:
