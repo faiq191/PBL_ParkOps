@@ -22,6 +22,7 @@ class CameraInferenceResult {
     required this.frameWidth,
     required this.frameHeight,
     required this.framePreview,
+    this.isSample = false,
   });
 
   final String cameraId;
@@ -32,4 +33,7 @@ class CameraInferenceResult {
   final int frameWidth;
   final int frameHeight;
   final Uint8List? framePreview;
+
+  /// true when this is built-in dummy data (no ML worker result yet).
+  final bool isSample;
 }

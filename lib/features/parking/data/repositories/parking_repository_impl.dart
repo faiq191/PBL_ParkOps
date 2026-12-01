@@ -8,6 +8,7 @@ import '../../domain/repositories/parking_repository.dart';
 import '../models/camera_inference_result_model.dart';
 import '../models/parking_slot_model.dart';
 import '../models/parking_zone_model.dart';
+import '../dummy_parking_data.dart';
 import '../seed_zones.dart';
 
 /// Firestore-backed [ParkingRepository].
@@ -79,6 +80,9 @@ class ParkingRepositoryImpl implements ParkingRepository {
 
   @override
   Stream<CameraInferenceResult?> watchCameraInference(String cameraId) async* {
+    // Demo fallback: until the ML worker publishes a result (or when
+    // Firestore is unreachable) serve dummy counts for this camera, so every
+    // screen shows the same numbers.
     try {
       await for (final snapshot
           in firestore
@@ -87,17 +91,14 @@ class ParkingRepositoryImpl implements ParkingRepository {
               .snapshots()) {
         final data = snapshot.data();
         yield data == null
-            ? null
+            ? dummyInferenceFor(cameraId)
             : CameraInferenceResultModel.fromFirestore(
                 snapshot.id,
                 data,
               ).toEntity();
       }
-    } on Object catch (e) {
-      throw FirestoreFailure(
-        'Could not load camera inference for "$cameraId"',
-        e,
-      );
+    } on Object {
+      yield dummyInferenceFor(cameraId);
     }
   }
 }

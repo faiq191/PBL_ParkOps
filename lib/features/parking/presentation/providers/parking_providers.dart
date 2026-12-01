@@ -18,26 +18,25 @@ final zonesListProvider = Provider<List<ParkingZone>>((ref) {
   return ref.watch(zonesStreamProvider).value ?? const <ParkingZone>[];
 });
 
-/// Lot currently picked. Shared by the Home, Camera and Map tabs.
-/// DV-3 fix: replaces the global `ValueNotifier<int> selectedLotIndex` from
-/// widgets/dummy_lots.dart with Riverpod state.
+/// Kept for compatibility: a lot is a camera, so picking a lot picks the
+/// camera (see [selectedCameraIdProvider]).
 class SelectedZoneId extends Notifier<String?> {
   @override
-  String? build() => null;
+  String? build() => ref.watch(selectedCameraIdProvider);
 
-  void select(String zoneId) => state = zoneId;
+  void select(String zoneId) =>
+      ref.read(selectedCameraIdProvider.notifier).select(zoneId);
 }
 
 final selectedZoneIdProvider = NotifierProvider<SelectedZoneId, String?>(
   SelectedZoneId.new,
 );
 
-/// The zone the Home/Camera/Map tabs are currently focused on: the selected
-/// zone if it still exists, otherwise the first zone as a sensible default.
+/// The zone matching the currently selected camera.
 final selectedZoneProvider = Provider<ParkingZone?>((ref) {
   final zones = ref.watch(zonesListProvider);
   if (zones.isEmpty) return null;
-  final selectedId = ref.watch(selectedZoneIdProvider);
+  final selectedId = ref.watch(selectedCameraIdProvider);
   for (final zone in zones) {
     if (zone.id == selectedId) return zone;
   }

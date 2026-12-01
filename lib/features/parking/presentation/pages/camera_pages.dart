@@ -250,6 +250,12 @@ class _CameraPagesState extends ConsumerState<CameraPages> {
       heading = 'Waiting for camera data';
       detail = 'Ask the laptop operator to start the ML worker.';
       icon = Icons.sync;
+    } else if (result.isSample) {
+      heading = 'Showing sample data';
+      detail =
+          'No live result from the ML worker yet, so these are demo '
+          'numbers. They switch to live counts automatically.';
+      icon = Icons.info_outline;
     } else if (!isRecent) {
       heading = 'Camera data is out of date';
       detail = 'Ask the laptop operator to start or check the ML worker.';
@@ -294,11 +300,7 @@ class _CameraPagesState extends ConsumerState<CameraPages> {
             processedAt == null
                 ? detail
                 : '$detail Last update: ${formatTimestamp(processedAt)}.',
-            style: TextStyle(
-              fontSize: 11,
-              color: palette.mist,
-              height: 1.4,
-            ),
+            style: TextStyle(fontSize: 11, color: palette.mist, height: 1.4),
           ),
         ],
       ),
@@ -356,10 +358,12 @@ class _InferenceCameraFeed extends StatelessWidget {
       child: ColoredBox(
         color: const Color(0xFF4A4F55),
         child: image == null
-            ? const Center(
+            ? Center(
                 child: Text(
-                  'Waiting for the laptop ML worker',
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                  result?.isSample == true
+                      ? 'No live frame yet - showing sample data'
+                      : 'Waiting for the laptop ML worker',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
                 ),
               )
             : Stack(

@@ -165,6 +165,8 @@ class _AggregateSummary extends StatelessWidget {
                       ? 'Some camera results could not be loaded'
                       : availableResults.isEmpty
                       ? 'Waiting for the laptop ML worker'
+                      : availableResults.any((r) => r.isSample)
+                      ? 'Showing sample data until the ML worker reports'
                       : 'Latest update: ${_formatHomeTime(lastUpdate)}',
                   style: const TextStyle(color: AppColors.amber, fontSize: 10),
                 ),
