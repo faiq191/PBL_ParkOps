@@ -32,6 +32,11 @@ class CameraSourceTests(unittest.TestCase):
             confidence=0.25,
             device="0",
             show_classes=False,
+            no_enhance=False,
+            sharpen_amount=1.0,
+            sharpen_sigma=3.0,
+            target_width=640,
+            clahe=False,
             once=True,
             interval=30,
         )

@@ -132,6 +132,33 @@ The configured feeds are:
 cameras. `--camera-url` only overrides the 17916 feed; the other two use their
 configured URLs.
 
+## Frame sharpening
+
+Public CCTV feeds are small and heavily compressed, so the worker preprocesses
+every frame before YOLO sees it: frames narrower than `--target-width` are
+upscaled, then an unsharp mask restores edge contrast. The same sharpened frame
+is encoded as the preview, so the image in the app is exactly what the model
+analysed and detection boxes stay aligned.
+
+Defaults are conservative, `--sharpen-amount 1.0` and `--sharpen-sigma 3.0`.
+For a dark or washed-out feed add `--clahe`, which equalises local contrast on
+the lightness channel only. Set `--sharpen-amount 0`, or pass `--no-enhance`, to
+send the raw frame instead. Sharpening too aggressively can create halos and
+extra false positives, so tune it per feed and compare results:
+
+```powershell
+# Raw frames, for comparison
+.\cloud-inference\venv\Scripts\python.exe .\cloud-inference\run_local.py --once --no-enhance
+
+# Stronger sharpening for a soft feed
+.\cloud-inference\venv\Scripts\python.exe .\cloud-inference\run_local.py --once `
+  --sharpen-amount 1.5 --sharpen-sigma 4 --target-width 960
+```
+
+Each Firestore result also stores a `frameEnhancement` map (`enabled`,
+`sharpenAmount`, `sharpenSigma`, `targetWidth`, `clahe`, `upscaled`) so you can
+confirm which settings produced a document.
+
 ## Add another camera feed
 
 Adding a camera only to `lib/features/parking/data/camera_feeds.dart` adds it

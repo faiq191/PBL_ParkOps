@@ -12,6 +12,11 @@ import numpy as np
 from ultralytics import YOLO
 
 from detection_logic import summarize_detections
+from frame_enhancement import (
+    enhance_frame,
+    enhancement_config_from_env,
+    enhancement_enabled_from_env,
+)
 
 
 @dataclass(frozen=True)
@@ -144,6 +149,22 @@ def _encode_frame_preview(frame: np.ndarray) -> bytes:
     raise RuntimeError("Camera frame preview exceeds the Firestore size limit")
 
 
+def _preprocess_frame(frame: np.ndarray) -> tuple[np.ndarray, dict]:
+    config = enhancement_config_from_env()
+    if not enhancement_enabled_from_env():
+        return frame, {"enabled": False}
+
+    enhanced = enhance_frame(frame, **config)
+    return enhanced, {
+        "enabled": True,
+        "sharpenAmount": config["sharpen_amount"],
+        "sharpenSigma": config["sharpen_sigma"],
+        "targetWidth": config["target_width"],
+        "clahe": config["use_clahe"],
+        "upscaled": int(enhanced.shape[1]) != int(frame.shape[1]),
+    }
+
+
 def _detect(frame: np.ndarray) -> tuple[dict, list[dict]]:
     prediction = _get_model().predict(
         source=frame,
@@ -183,6 +204,7 @@ def run_inference(
         raise CameraFrameError(
             f"Could not read a frame from {camera_id}: {error}"
         ) from error
+    frame, frame_enhancement = _preprocess_frame(frame)
     counts, detections = _detect(frame)
     frame_preview = _encode_frame_preview(frame)
     processed_at = datetime.now(timezone.utc)
@@ -195,6 +217,7 @@ def run_inference(
         "frameWidth": int(frame.shape[1]),
         "frameHeight": int(frame.shape[0]),
         "framePreview": frame_preview,
+        "frameEnhancement": frame_enhancement,
         "processedAt": processed_at,
         "inferenceDevice": str(_get_model().predictor.device),
         "modelName": Path(
