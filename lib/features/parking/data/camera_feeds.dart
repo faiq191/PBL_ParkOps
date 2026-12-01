@@ -14,8 +14,8 @@ const cameraFeeds = [
     pageUrl: 'https://www.opentopia.com/webcam/17921?viewmode=livevideo',
   ),
   CameraFeed(
-    id: 'opentopia-17917',
-    title: 'Parking - Tokyo',
-    pageUrl: 'https://www.opentopia.com/webcam/17917?viewmode=livevideo',
+    id: 'insecam-945438',
+    title: 'Insecam Camera 945438',
+    pageUrl: 'http://www.insecam.org/en/view/945438/',
   ),
 ];

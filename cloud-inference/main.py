@@ -33,9 +33,9 @@ CAMERA_SOURCES = (
         stream_url="http://119.242.68.125:84/VIDEO.CGI",
     ),
     CameraSource(
-        camera_id="opentopia-17917",
-        title="Parking - Tokyo",
-        stream_url="http://125.193.245.91:84/VIDEO.CGI",
+        camera_id="insecam-945438",
+        title="Insecam Camera 945438",
+        stream_url="http://124.155.121.218:3000/webcapture.jpg?command=snap&channel=1",
     ),
 )
 CAMERA_ID = CAMERA_SOURCES[0].camera_id

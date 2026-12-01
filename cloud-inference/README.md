@@ -1,7 +1,7 @@
 # Run ParkOps camera inference locally
 
 This semester-project setup runs the YOLO worker on your computer. It reads
-frames from three Opentopia parking cameras, runs `best.pt` locally, then
+frames from three public parking cameras, runs `best.pt` locally, then
 writes counts and detections to one Firestore document per camera in project
 `pblparkopsfaiq`. The Flutter app listens to the selected camera's document.
 
@@ -126,7 +126,7 @@ The configured feeds are:
 |---|---|---|
 | `opentopia-17916` | Parking with Apartment View - Osaka | `http://118.243.55.168:84/VIDEO.CGI` |
 | `opentopia-17921` | Parking Lot - Tokyo | `http://119.242.68.125:84/VIDEO.CGI` |
-| `opentopia-17917` | Parking - Tokyo | `http://125.193.245.91:84/VIDEO.CGI` |
+| `insecam-945438` | Insecam Camera 945438 | `http://124.155.121.218:3000/webcapture.jpg?command=snap&channel=1` |
 
 `--interval` controls the seconds between complete passes over all three
 cameras. `--camera-url` only overrides the 17916 feed; the other two use their
@@ -135,14 +135,14 @@ configured URLs.
 ## Add another camera feed
 
 Adding a camera only to `lib/features/parking/data/camera_feeds.dart` adds it
-to the app's camera selector and lets users open its Opentopia page. It does
+to the app's camera selector and lets users open its provider page. It does
 not start inference for that feed. The app looks for a Firestore document
 whose ID matches the selected feed ID, so until the worker publishes that
 document the app shows that it is waiting for the laptop worker.
 
 To enable inference for a new camera, add the same camera ID, title, and
 direct JPEG/MJPEG frame URL to `CAMERA_SOURCES` in
-`cloud-inference/main.py`, as well as an app entry in
+`cloud-inference/main.py`, as well as an app entry with its provider page URL in
 `lib/features/parking/data/camera_feeds.dart`. The worker writes results to
 `camera_inference/<camera id>`, so both entries must use exactly the same ID.
 Confirm the direct frame URL returns a JPEG frame, then stop and restart the

@@ -10,17 +10,17 @@ from main import CAMERA_ID, CAMERA_SOURCES, DEFAULT_CAMERA_URL
 
 
 class CameraSourceTests(unittest.TestCase):
-    def test_all_three_opentopia_parking_cameras_are_configured(self):
+    def test_all_three_parking_cameras_are_configured(self):
         self.assertEqual(
             [camera.camera_id for camera in CAMERA_SOURCES],
-            ["opentopia-17916", "opentopia-17921", "opentopia-17917"],
+            ["opentopia-17916", "opentopia-17921", "insecam-945438"],
         )
         self.assertEqual(
             [camera.stream_url for camera in CAMERA_SOURCES],
             [
                 "http://118.243.55.168:84/VIDEO.CGI",
                 "http://119.242.68.125:84/VIDEO.CGI",
-                "http://125.193.245.91:84/VIDEO.CGI",
+                "http://124.155.121.218:3000/webcapture.jpg?command=snap&channel=1",
             ],
         )
 
