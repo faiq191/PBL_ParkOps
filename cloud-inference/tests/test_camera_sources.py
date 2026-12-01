@@ -10,19 +10,36 @@ from main import CAMERA_ID, CAMERA_SOURCES, DEFAULT_CAMERA_URL
 
 
 class CameraSourceTests(unittest.TestCase):
-    def test_all_three_parking_cameras_are_configured(self):
+    def test_all_parking_cameras_are_configured(self):
         self.assertEqual(
             [camera.camera_id for camera in CAMERA_SOURCES],
-            ["opentopia-17916", "opentopia-17921", "insecam-945438"],
+            [
+                "opentopia-17916",
+                "opentopia-17921",
+                "insecam-945438",
+                "youtube-1vhtYFrjxBw",
+                "youtube-_1PfF1v9GJc",
+                "youtube-gQUoJ6inXK4",
+                "youtube-1bVPiIOim4I",
+                "youtube-VnRb8aFDK2M",
+                "youtube-ppSuO4c8tQM",
+                "youtube-lZrhGLwG0CA",
+                "youtube-lczVpbHY-JI",
+            ],
         )
         self.assertEqual(
-            [camera.stream_url for camera in CAMERA_SOURCES],
+            [camera.stream_url for camera in CAMERA_SOURCES[:3]],
             [
                 "http://118.243.55.168:84/VIDEO.CGI",
                 "http://119.242.68.125:84/VIDEO.CGI",
                 "http://124.155.121.218:3000/webcapture.jpg?command=snap&channel=1",
             ],
         )
+
+    def test_every_camera_id_is_unique(self):
+        ids = [camera.camera_id for camera in CAMERA_SOURCES]
+
+        self.assertEqual(len(ids), len(set(ids)))
 
     def test_worker_passes_each_configured_camera_to_inference(self):
         args = argparse.Namespace(

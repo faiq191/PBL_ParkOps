@@ -127,10 +127,30 @@ The configured feeds are:
 | `opentopia-17916` | Parking with Apartment View - Osaka | `http://118.243.55.168:84/VIDEO.CGI` |
 | `opentopia-17921` | Parking Lot - Tokyo | `http://119.242.68.125:84/VIDEO.CGI` |
 | `insecam-945438` | Insecam Camera 945438 | `http://124.155.121.218:3000/webcapture.jpg?command=snap&channel=1` |
+| `youtube-1vhtYFrjxBw` | Zao Ropeway Parking No.1 - Yamagata | `https://www.youtube.com/watch?v=1vhtYFrjxBw` |
+| `youtube-_1PfF1v9GJc` | Kusatsu Onsen Free Parking - Gunma | `https://www.youtube.com/watch?v=_1PfF1v9GJc` |
+| `youtube-gQUoJ6inXK4` | Kromeriz Square Parking - Czechia | `https://www.youtube.com/watch?v=gQUoJ6inXK4` |
+| `youtube-1bVPiIOim4I` | Katsuura Coast Sunset Cam - Chiba | `https://www.youtube.com/watch?v=1bVPiIOim4I` |
+| `youtube-VnRb8aFDK2M` | Tenguyama Parking No.1 - Kusatsu | `https://www.youtube.com/watch?v=VnRb8aFDK2M` |
+| `youtube-ppSuO4c8tQM` | Utsunomiya Cultural Hall Parking - Tochigi | `https://www.youtube.com/watch?v=ppSuO4c8tQM` |
+| `youtube-lZrhGLwG0CA` | Aso Roadside Station Parking - Kumamoto | `https://www.youtube.com/watch?v=lZrhGLwG0CA` |
+| `youtube-lczVpbHY-JI` | Marunuma Kogen Central Parking - Gunma | `https://www.youtube.com/watch?v=lczVpbHY-JI` |
 
-`--interval` controls the seconds between complete passes over all three
-cameras. `--camera-url` only overrides the 17916 feed; the other two use their
-configured URLs.
+`--interval` controls the seconds between complete passes over all cameras.
+`--camera-url` only overrides the 17916 feed; the rest use their configured
+URLs.
+
+## YouTube camera feeds
+
+YouTube cameras are not direct JPEG streams, so the worker resolves the live
+stream with `yt-dlp` and decodes one frame through OpenCV instead. That requires
+the `yt-dlp` package from `requirements.txt`; without it, only the YouTube
+cameras fail and the direct JPEG feeds keep working. Resolved stream URLs are
+cached for ten minutes so each pass does not re-extract every video.
+
+A YouTube live stream can end, go private, or block embedding, and a pass over
+eleven cameras is slower than one over three. Raise `--interval` to 60 or more
+if a pass does not finish within the current interval.
 
 ## Frame sharpening
 

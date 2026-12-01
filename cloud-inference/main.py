@@ -1,8 +1,10 @@
 import os
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 import cv2
@@ -42,6 +44,46 @@ CAMERA_SOURCES = (
         title="Insecam Camera 945438",
         stream_url="http://124.155.121.218:3000/webcapture.jpg?command=snap&channel=1",
     ),
+    CameraSource(
+        camera_id="youtube-1vhtYFrjxBw",
+        title="Zao Ropeway Parking No.1 - Yamagata",
+        stream_url="https://www.youtube.com/watch?v=1vhtYFrjxBw",
+    ),
+    CameraSource(
+        camera_id="youtube-_1PfF1v9GJc",
+        title="Kusatsu Onsen Free Parking - Gunma",
+        stream_url="https://www.youtube.com/watch?v=_1PfF1v9GJc",
+    ),
+    CameraSource(
+        camera_id="youtube-gQUoJ6inXK4",
+        title="Kromeriz Square Parking - Czechia",
+        stream_url="https://www.youtube.com/watch?v=gQUoJ6inXK4",
+    ),
+    CameraSource(
+        camera_id="youtube-1bVPiIOim4I",
+        title="Katsuura Coast Sunset Cam - Chiba",
+        stream_url="https://www.youtube.com/watch?v=1bVPiIOim4I",
+    ),
+    CameraSource(
+        camera_id="youtube-VnRb8aFDK2M",
+        title="Tenguyama Parking No.1 - Kusatsu",
+        stream_url="https://www.youtube.com/watch?v=VnRb8aFDK2M",
+    ),
+    CameraSource(
+        camera_id="youtube-ppSuO4c8tQM",
+        title="Utsunomiya Cultural Hall Parking - Tochigi",
+        stream_url="https://www.youtube.com/watch?v=ppSuO4c8tQM",
+    ),
+    CameraSource(
+        camera_id="youtube-lZrhGLwG0CA",
+        title="Aso Roadside Station Parking - Kumamoto",
+        stream_url="https://www.youtube.com/watch?v=lZrhGLwG0CA",
+    ),
+    CameraSource(
+        camera_id="youtube-lczVpbHY-JI",
+        title="Marunuma Kogen Central Parking - Gunma",
+        stream_url="https://www.youtube.com/watch?v=lczVpbHY-JI",
+    ),
 )
 CAMERA_ID = CAMERA_SOURCES[0].camera_id
 CAMERA_TITLE = CAMERA_SOURCES[0].title
@@ -51,10 +93,14 @@ DEFAULT_MODEL_PATH = Path(__file__).parent / "models" / "best_gray.pt"
 MAX_FRAME_BYTES = 8 * 1024 * 1024
 MAX_PREVIEW_BYTES = 512 * 1024
 MAX_PREVIEW_WIDTH = 640
+MAX_VIDEO_READ_ATTEMPTS = 5
+YOUTUBE_STREAM_CACHE_SECONDS = 600
 
 _model = None
 _model_lock = threading.Lock()
 _firestore_client = None
+_stream_cache: dict[str, tuple[str, float]] = {}
+_stream_cache_lock = threading.Lock()
 
 
 class CameraFrameError(RuntimeError):
@@ -110,6 +156,88 @@ def _read_jpeg_frame(camera_url: str) -> np.ndarray:
                     del buffer[:start]
 
     raise RuntimeError("No complete JPEG frame received from the camera")
+
+
+def _is_youtube_url(camera_url: str) -> bool:
+    host = urlsplit(camera_url).netloc.lower().split(":")[0]
+    return (
+        host == "youtu.be"
+        or host == "youtube.com"
+        or host.endswith(".youtube.com")
+        or host == "youtube-nocookie.com"
+        or host.endswith(".youtube-nocookie.com")
+    )
+
+
+def _extract_youtube_stream_url(video_url: str) -> str:
+    try:
+        from yt_dlp import YoutubeDL
+    except ImportError as error:
+        raise RuntimeError(
+            "yt-dlp is required for YouTube cameras; install it with "
+            "pip install -r cloud-inference/requirements.txt"
+        ) from error
+
+    options = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "format": "best[height<=720]/best",
+    }
+    with YoutubeDL(options) as downloader:
+        info = downloader.extract_info(video_url, download=False)
+
+    if not info:
+        raise RuntimeError("yt-dlp returned no stream information")
+    stream_url = info.get("url")
+    if not stream_url:
+        formats = [
+            candidate for candidate in info.get("formats") or [] if candidate.get("url")
+        ]
+        if not formats:
+            raise RuntimeError("No playable YouTube stream found")
+        stream_url = formats[-1]["url"]
+    return str(stream_url)
+
+
+def _youtube_stream_url(video_url: str) -> str:
+    now = time.monotonic()
+    with _stream_cache_lock:
+        cached = _stream_cache.get(video_url)
+        if cached is not None and now - cached[1] < YOUTUBE_STREAM_CACHE_SECONDS:
+            return cached[0]
+
+    stream_url = _extract_youtube_stream_url(video_url)
+    with _stream_cache_lock:
+        _stream_cache[video_url] = (stream_url, now)
+    return stream_url
+
+
+def _read_youtube_frame(video_url: str) -> np.ndarray:
+    stream_url = _youtube_stream_url(video_url)
+    capture = cv2.VideoCapture(stream_url)
+    if not capture.isOpened():
+        raise RuntimeError("Could not open the YouTube live stream")
+
+    frame = None
+    try:
+        for _ in range(MAX_VIDEO_READ_ATTEMPTS):
+            received, candidate = capture.read()
+            if received and candidate is not None:
+                frame = candidate
+                break
+    finally:
+        capture.release()
+
+    if frame is None:
+        raise RuntimeError("No decodable frame received from the YouTube live stream")
+    return frame
+
+
+def _read_frame(camera_url: str) -> np.ndarray:
+    if _is_youtube_url(camera_url):
+        return _read_youtube_frame(camera_url)
+    return _read_jpeg_frame(camera_url)
 
 
 def _encode_frame_preview(frame: np.ndarray) -> bytes:
@@ -199,7 +327,7 @@ def run_inference(
 ) -> dict:
     global _firestore_client
     try:
-        frame = _read_jpeg_frame(camera_url)
+        frame = _read_frame(camera_url)
     except (OSError, RuntimeError, TimeoutError) as error:
         raise CameraFrameError(
             f"Could not read a frame from {camera_id}: {error}"
