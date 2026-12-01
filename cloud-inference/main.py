@@ -95,6 +95,14 @@ MAX_PREVIEW_BYTES = 512 * 1024
 MAX_PREVIEW_WIDTH = 640
 MAX_VIDEO_READ_ATTEMPTS = 5
 YOUTUBE_STREAM_CACHE_SECONDS = 600
+# yt-dlp format selectors tried in order. Live streams rarely expose a single
+# muxed "best" format, so prefer video-only streams for frame grabbing and fall
+# back to progressively looser selectors.
+YOUTUBE_FORMAT_SELECTORS = (
+    "bv*[height<=720]/b[height<=720]",
+    "bv*/b",
+    "best",
+)
 
 _model = None
 _model_lock = threading.Lock()
@@ -170,6 +178,28 @@ def _is_youtube_url(camera_url: str) -> bool:
 
 
 def _extract_youtube_stream_url(video_url: str) -> str:
+    downloader_class = _load_youtube_downloader()
+
+    last_error: Exception | None = None
+    for selector in YOUTUBE_FORMAT_SELECTORS:
+        try:
+            info = _fetch_youtube_info(downloader_class, video_url, selector)
+        except Exception as error:
+            # yt-dlp raises its own DownloadError/ExtractorError types, which
+            # are not RuntimeError, so they must not escape this function.
+            last_error = error
+            continue
+
+        stream_url = _pick_stream_url(info)
+        if stream_url:
+            return stream_url
+
+    raise RuntimeError(
+        f"Could not resolve a playable YouTube stream for {video_url}: {last_error}"
+    )
+
+
+def _load_youtube_downloader():
     try:
         from yt_dlp import YoutubeDL
     except ImportError as error:
@@ -177,27 +207,51 @@ def _extract_youtube_stream_url(video_url: str) -> str:
             "yt-dlp is required for YouTube cameras; install it with "
             "pip install -r cloud-inference/requirements.txt"
         ) from error
+    return YoutubeDL
 
+
+def _fetch_youtube_info(downloader_class, video_url: str, selector: str) -> dict:
     options = {
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
-        "format": "best[height<=720]/best",
+        "logger": _QuietDownloaderLogger(),
+        "format": selector,
     }
-    with YoutubeDL(options) as downloader:
-        info = downloader.extract_info(video_url, download=False)
+    with downloader_class(options) as downloader:
+        return downloader.extract_info(video_url, download=False)
 
+
+class _QuietDownloaderLogger:
+    """Silences yt-dlp's own error/warning output; we log the failure instead."""
+
+    def debug(self, message: str) -> None:
+        pass
+
+    def info(self, message: str) -> None:
+        pass
+
+    def warning(self, message: str) -> None:
+        pass
+
+    def error(self, message: str) -> None:
+        pass
+
+
+def _pick_stream_url(info: dict | None) -> str | None:
     if not info:
-        raise RuntimeError("yt-dlp returned no stream information")
+        return None
+    if info.get("entries"):
+        return _pick_stream_url(next(iter(info["entries"]), None))
+
     stream_url = info.get("url")
-    if not stream_url:
-        formats = [
-            candidate for candidate in info.get("formats") or [] if candidate.get("url")
-        ]
-        if not formats:
-            raise RuntimeError("No playable YouTube stream found")
-        stream_url = formats[-1]["url"]
-    return str(stream_url)
+    if stream_url:
+        return str(stream_url)
+
+    for candidate in info.get("formats") or []:
+        if candidate.get("url"):
+            return str(candidate["url"])
+    return None
 
 
 def _youtube_stream_url(video_url: str) -> str:

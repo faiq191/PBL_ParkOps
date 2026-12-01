@@ -82,6 +82,45 @@ class YouTubeCameraTests(unittest.TestCase):
 
         self.assertNotIn(video_url, main._stream_cache)
 
+    def test_extraction_falls_back_to_the_next_format_selector(self):
+        with (
+            patch.object(main, "_load_youtube_downloader", return_value=object),
+            patch.object(
+                main,
+                "_fetch_youtube_info",
+                side_effect=[Exception("Requested format is not available"), {"url": "http://x/live.m3u8"}],
+            ) as fetch,
+        ):
+            stream_url = main._extract_youtube_stream_url(
+                "https://www.youtube.com/watch?v=1vhtYFrjxBw"
+            )
+
+        self.assertEqual(stream_url, "http://x/live.m3u8")
+        self.assertEqual(fetch.call_count, 2)
+
+    def test_extraction_converts_ytdlp_errors_to_runtime_error(self):
+        # yt-dlp raises DownloadError, which is not a RuntimeError. The worker
+        # only treats RuntimeError as "skip this camera", so it must be wrapped.
+        with (
+            patch.object(main, "_load_youtube_downloader", return_value=object),
+            patch.object(main, "_fetch_youtube_info", side_effect=Exception("boom")),
+        ):
+            with self.assertRaises(RuntimeError):
+                main._extract_youtube_stream_url(
+                    "https://www.youtube.com/watch?v=1vhtYFrjxBw"
+                )
+
+    def test_pick_stream_url_reads_playlist_entries_and_formats(self):
+        self.assertEqual(
+            main._pick_stream_url({"entries": [{"url": "http://x/entry"}]}),
+            "http://x/entry",
+        )
+        self.assertEqual(
+            main._pick_stream_url({"formats": [{"url": "http://x/format"}]}),
+            "http://x/format",
+        )
+        self.assertIsNone(main._pick_stream_url({}))
+
 
 if __name__ == "__main__":
     unittest.main()

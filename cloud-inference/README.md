@@ -159,7 +159,9 @@ cached for ten minutes so each pass does not re-extract every video.
 
 A YouTube live stream can end, go private, or block embedding, and a pass over
 eleven cameras is slower than one over three. Raise `--interval` to 60 or more
-if a pass does not finish within the current interval.
+if a pass does not finish within the current interval. If yt-dlp cannot resolve
+a format, the worker tries looser format selectors and then reports that camera
+as failed while the other feeds keep updating.
 
 ## Frame sharpening
 
