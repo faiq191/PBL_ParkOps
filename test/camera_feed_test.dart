@@ -6,26 +6,12 @@ void main() {
     expect(cameraFeeds.map((feed) => feed.id), [
       'opentopia-17916',
       'opentopia-17921',
-      'insecam-945438',
       'youtube-1vhtYFrjxBw',
       'youtube-_1PfF1v9GJc',
-      'youtube-gQUoJ6inXK4',
-      'youtube-1bVPiIOim4I',
-      'youtube-VnRb8aFDK2M',
-      'youtube-ppSuO4c8tQM',
-      'youtube-lZrhGLwG0CA',
-      'youtube-lczVpbHY-JI',
     ]);
     expect(cameraFeeds.map((feed) => feed.pageUri.host), [
       'www.opentopia.com',
       'www.opentopia.com',
-      'www.insecam.org',
-      'www.youtube.com',
-      'www.youtube.com',
-      'www.youtube.com',
-      'www.youtube.com',
-      'www.youtube.com',
-      'www.youtube.com',
       'www.youtube.com',
       'www.youtube.com',
     ]);

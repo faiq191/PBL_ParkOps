@@ -26,7 +26,6 @@ class YouTubeCameraTests(unittest.TestCase):
     def test_direct_camera_urls_are_not_treated_as_youtube(self):
         for url in (
             "http://118.243.55.168:84/VIDEO.CGI",
-            "http://124.155.121.218:3000/webcapture.jpg?command=snap&channel=1",
             "http://notyoutube.com/feed",
         ):
             self.assertFalse(main._is_youtube_url(url), url)

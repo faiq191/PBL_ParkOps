@@ -40,11 +40,6 @@ CAMERA_SOURCES = (
         stream_url="http://119.242.68.125:84/VIDEO.CGI",
     ),
     CameraSource(
-        camera_id="insecam-945438",
-        title="Insecam Camera 945438",
-        stream_url="http://124.155.121.218:3000/webcapture.jpg?command=snap&channel=1",
-    ),
-    CameraSource(
         camera_id="youtube-1vhtYFrjxBw",
         title="Zao Ropeway Parking No.1 - Yamagata",
         stream_url="https://www.youtube.com/watch?v=1vhtYFrjxBw",
@@ -53,36 +48,6 @@ CAMERA_SOURCES = (
         camera_id="youtube-_1PfF1v9GJc",
         title="Kusatsu Onsen Free Parking - Gunma",
         stream_url="https://www.youtube.com/watch?v=_1PfF1v9GJc",
-    ),
-    CameraSource(
-        camera_id="youtube-gQUoJ6inXK4",
-        title="Kromeriz Square Parking - Czechia",
-        stream_url="https://www.youtube.com/watch?v=gQUoJ6inXK4",
-    ),
-    CameraSource(
-        camera_id="youtube-1bVPiIOim4I",
-        title="Katsuura Coast Sunset Cam - Chiba",
-        stream_url="https://www.youtube.com/watch?v=1bVPiIOim4I",
-    ),
-    CameraSource(
-        camera_id="youtube-VnRb8aFDK2M",
-        title="Tenguyama Parking No.1 - Kusatsu",
-        stream_url="https://www.youtube.com/watch?v=VnRb8aFDK2M",
-    ),
-    CameraSource(
-        camera_id="youtube-ppSuO4c8tQM",
-        title="Utsunomiya Cultural Hall Parking - Tochigi",
-        stream_url="https://www.youtube.com/watch?v=ppSuO4c8tQM",
-    ),
-    CameraSource(
-        camera_id="youtube-lZrhGLwG0CA",
-        title="Aso Roadside Station Parking - Kumamoto",
-        stream_url="https://www.youtube.com/watch?v=lZrhGLwG0CA",
-    ),
-    CameraSource(
-        camera_id="youtube-lczVpbHY-JI",
-        title="Marunuma Kogen Central Parking - Gunma",
-        stream_url="https://www.youtube.com/watch?v=lczVpbHY-JI",
     ),
 )
 CAMERA_ID = CAMERA_SOURCES[0].camera_id
