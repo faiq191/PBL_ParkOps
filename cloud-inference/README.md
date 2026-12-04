@@ -1,21 +1,21 @@
 # Run ParkOps camera inference locally
 
 This semester-project setup runs the YOLO worker on your computer. It reads
-frames from three public parking cameras, runs `best.pt` locally, then
+frames from four public parking cameras, runs `best.pt` locally, then
 writes counts and detections to one Firestore document per camera in project
 `pblparkopsfaiq`. The Flutter app listens to the selected camera's document.
 
 No Cloud Run service, Cloud Scheduler job, model bucket, or Google Cloud
 billing setup is needed. Your computer must remain on, connected to the
 internet, and running the Python worker for new results to appear. The worker
-processes all three cameras immediately, then starts another pass every 30
+processes all four cameras immediately, then starts another pass every 30
 seconds.
 
 The laptop operator starts the worker when the team asks for ML results and
 stops it with **Ctrl+C** when they are done. The app reads the shared results
 from Firestore, so teammates do not need the model, Python, or a connection to
 the laptop's local network. Each camera result is stored in
-`camera_inference/opentopia-<camera id>`. When a result is more than two
+`camera_inference/<camera id>`. When a result is more than two
 minutes old, the Camera tab marks it as stale and tells users to ask the laptop
 operator to start the worker.
 
@@ -35,7 +35,8 @@ Choose one by entering its number. To skip the menu, pass a model path with
 
 ## 2. Install local dependencies (Windows PowerShell)
 
-Use Python 3.11-3.13. From the repository root:
+Use Python 3.11-3.13 (3.14 also installs with the pinned CUDA 12.6 wheels).
+From the repository root:
 
 ```powershell
 python -m venv .\cloud-inference\.venv
@@ -44,11 +45,19 @@ python -m pip install --upgrade pip
 python -m pip install -r .\cloud-inference\requirements.txt
 ```
 
-This requirements file installs the CUDA 12.4 build of PyTorch and its
-matching TorchVision. For an NVIDIA GPU, the included PyTorch runtime is
-enough; you do not need to install the full CUDA Toolkit separately. The
-Windows NVIDIA driver must support CUDA 12.4 or newer. The configured GTX
-1650 and driver 555.97 were verified with this setup.
+This requirements file installs the CUDA 12.6 build of PyTorch and its matching
+TorchVision. For an NVIDIA GPU, the included PyTorch runtime is enough; you do
+not need to install the full CUDA Toolkit separately. The Windows NVIDIA driver
+must support CUDA 12.6 or newer. The configured GTX 1650 and driver 555.97 were
+verified with this setup.
+
+The pinned pair (`torch==2.9.1+cu126`, `torchvision==0.24.1+cu126`) has wheels
+for Python 3.10 up to 3.14, so it also installs on a newer interpreter. If pip
+still reports `No matching distribution found for torch`, check
+`python --version`: the older CUDA 12.4 wheels stopped at torch 2.6.0 and have
+no Python 3.14 build at all. Install into the virtual environment from the
+steps above rather than an Anaconda base environment, where pip falls back to a
+user install and mixes with conda packages.
 
 If PowerShell prevents environment activation, run the venv interpreter
 directly instead:
@@ -107,7 +116,7 @@ First try one frame/result:
 
 Select a model when prompted. To keep the worker available for your teammates,
 run the same command without `--once`. It starts immediately, then processes
-all three camera feeds every 30 seconds. Press **Ctrl+C** to stop. To run
+all four camera feeds every 30 seconds. Press **Ctrl+C** to stop. To run
 without a prompt, pass `--model "D:\path\to\model.pt"`. The `--camera-url`
 option overrides only the 17916 feed.
 
@@ -126,11 +135,55 @@ The configured feeds are:
 |---|---|---|
 | `opentopia-17916` | Parking with Apartment View - Osaka | `http://118.243.55.168:84/VIDEO.CGI` |
 | `opentopia-17921` | Parking Lot - Tokyo | `http://119.242.68.125:84/VIDEO.CGI` |
-| `insecam-945438` | Insecam Camera 945438 | `http://124.155.121.218:3000/webcapture.jpg?command=snap&channel=1` |
+| `youtube-1vhtYFrjxBw` | Zao Ropeway Parking No.1 - Yamagata | `https://www.youtube.com/watch?v=1vhtYFrjxBw` |
+| `youtube-_1PfF1v9GJc` | Kusatsu Onsen Free Parking - Gunma | `https://www.youtube.com/watch?v=_1PfF1v9GJc` |
 
-`--interval` controls the seconds between complete passes over all three
-cameras. `--camera-url` only overrides the 17916 feed; the other two use their
-configured URLs.
+`--interval` controls the seconds between complete passes over all four cameras.
+`--camera-url` only overrides the 17916 feed; the rest use their configured
+URLs.
+
+## YouTube camera feeds
+
+The two YouTube cameras are not direct JPEG streams, so the worker resolves
+the live stream with `yt-dlp` and decodes one frame through OpenCV instead.
+That requires the `yt-dlp` package from `requirements.txt`; without it, only
+the YouTube cameras fail and the direct JPEG feeds keep working. Resolved
+stream URLs are cached for ten minutes so each pass does not re-extract every
+video.
+
+A YouTube live stream can end, go private, or block embedding. A pass over four
+cameras takes longer than processing only the two direct JPEG feeds, so raise
+`--interval` to 60 or more if a pass does not finish within the current
+interval. If yt-dlp cannot resolve a format, the worker tries looser format
+selectors and then reports that camera as failed while the other feeds keep
+updating.
+
+## Frame sharpening
+
+Public CCTV feeds are small and heavily compressed, so the worker preprocesses
+every frame before YOLO sees it: frames narrower than `--target-width` are
+upscaled, then an unsharp mask restores edge contrast. The same sharpened frame
+is encoded as the preview, so the image in the app is exactly what the model
+analysed and detection boxes stay aligned.
+
+Defaults are conservative, `--sharpen-amount 1.0` and `--sharpen-sigma 3.0`.
+For a dark or washed-out feed add `--clahe`, which equalises local contrast on
+the lightness channel only. Set `--sharpen-amount 0`, or pass `--no-enhance`, to
+send the raw frame instead. Sharpening too aggressively can create halos and
+extra false positives, so tune it per feed and compare results:
+
+```powershell
+# Raw frames, for comparison
+.\cloud-inference\venv\Scripts\python.exe .\cloud-inference\run_local.py --once --no-enhance
+
+# Stronger sharpening for a soft feed
+.\cloud-inference\venv\Scripts\python.exe .\cloud-inference\run_local.py --once `
+  --sharpen-amount 1.5 --sharpen-sigma 4 --target-width 960
+```
+
+Each Firestore result also stores a `frameEnhancement` map (`enabled`,
+`sharpenAmount`, `sharpenSigma`, `targetWidth`, `clahe`, `upscaled`) so you can
+confirm which settings produced a document.
 
 ## Add another camera feed
 
