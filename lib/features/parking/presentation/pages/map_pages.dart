@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/failures.dart';
 import '../../../../routes.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../widgets/app_bottom_nav.dart';
 import '../../../../widgets/parkops_app_bar.dart';
 import '../../data/camera_feeds.dart';
+import '../../data/dummy_parking_data.dart';
+import '../../domain/entities/camera_feed.dart';
 import '../../domain/entities/parking_slot.dart';
-import '../../domain/entities/parking_zone.dart';
+import '../../domain/entities/camera_inference_result.dart';
 import '../providers/parking_providers.dart';
 import '../widgets/format_time.dart';
 import '../widgets/lot_chips.dart';
@@ -24,35 +25,27 @@ class MapPages extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final zonesAsync = ref.watch(zonesStreamProvider);
+    // Same selection and same counts as the Camera tab: the lot IS the
+    // camera, so switching here also switches there.
+    final feed = ref.watch(selectedCameraFeedProvider);
+    final inference = ref.watch(cameraInferenceStreamProvider(feed.id));
+    final result = inference.asData?.value ?? dummyInferenceFor(feed.id);
+
+    // Real per-bay data (slots/<cameraId>) when it exists, otherwise a bay
+    // grid generated from the exact Available/Occupied counts of the camera.
+    final slots =
+        ref.watch(slotsStreamProvider(feed.id)).value ?? const <ParkingSlot>[];
+    final occupied = slots.isNotEmpty
+        ? [for (final slot in slots) slot.isOccupied]
+        : derivePlaceholderOccupancy(
+            total: result.emptySpaceCount + result.vehicleCount,
+            available: result.emptySpaceCount,
+          );
 
     return Scaffold(
-      backgroundColor: AppColors.paper,
+      backgroundColor: context.palette.paper,
       appBar: const ParkOpsAppBar(section: 'Map', title: 'Find Your Space'),
-      body: zonesAsync.when(
-        loading: () =>
-            const Scaffold(body: Center(child: CircularProgressIndicator())),
-        error: (e, _) => Center(
-          child: Text(
-            e is Failure ? e.message : 'Could not load parking zones',
-          ),
-        ),
-        // Rebuild whenever the selected zone changes (DV-3: selection is
-        // Riverpod state in parking_providers.dart)
-        data: (_) {
-          final zone = ref.watch(selectedZoneProvider);
-          if (zone == null) {
-            return const Center(child: Text('No parking zones yet'));
-          }
-          // Real per-bay occupancy when the zone's 'slots' subcollection has
-          // documents; otherwise the placeholder pattern from the zone counts.
-          final slots =
-              ref.watch(slotsStreamProvider(zone.id)).value ??
-              const <ParkingSlot>[];
-          final occupied = baysFor(zone, slots);
-          return _buildBody(context, ref, zone, occupied, slots.isNotEmpty);
-        },
-      ),
+      body: _buildBody(context, ref, feed, result, occupied, slots.isNotEmpty),
       bottomNavigationBar: const AppBottomNav(currentIndex: 2),
     );
   }
@@ -60,7 +53,8 @@ class MapPages extends ConsumerWidget {
   Widget _buildBody(
     BuildContext context,
     WidgetRef ref,
-    ParkingZone zone,
+    CameraFeed feed,
+    CameraInferenceResult result,
     List<bool> occupied,
     bool hasRealBays,
   ) {
@@ -69,11 +63,12 @@ class MapPages extends ConsumerWidget {
     final total = occupied.length;
     final occupiedCount = occupied.where((o) => o).length;
     final available = total - occupiedCount;
+    final palette = context.palette;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
       children: [
-        _mapCard(ref, zone, occupied),
+        _mapCard(context, ref, feed, occupied),
         const SizedBox(height: 14),
         Row(
           children: [
@@ -97,25 +92,30 @@ class MapPages extends ConsumerWidget {
               child: StatCard(
                 value: total.toString(),
                 label: 'Total bays',
-                color: AppColors.navy,
+                color: palette.navy,
               ),
             ),
           ],
         ),
         const SizedBox(height: 14),
-        _infoCard(zone, occupied, hasRealBays),
+        _infoCard(context, result, occupied, hasRealBays),
         const SizedBox(height: 16),
         _cameraButton(context),
       ],
     );
   }
 
-  Widget _mapCard(WidgetRef ref, ParkingZone zone, List<bool> occupied) {
-    // Lots listed in the card dropdown
-    final zones = ref.watch(zonesListProvider);
+  Widget _mapCard(
+    BuildContext context,
+    WidgetRef ref,
+    CameraFeed feed,
+    List<bool> occupied,
+  ) {
+    final location = dummyStatsFor(feed.id).location;
+    final palette = context.palette;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: palette.card,
         borderRadius: BorderRadius.circular(16),
       ),
       clipBehavior: Clip.antiAlias,
@@ -126,7 +126,7 @@ class MapPages extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
             child: Row(
               children: [
-                const Icon(Icons.map_outlined, color: AppColors.navy, size: 20),
+                Icon(Icons.map_outlined, color: palette.navy, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -136,27 +136,26 @@ class MapPages extends ConsumerWidget {
                       // counts to the chosen lot.
                       DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
-                          value: zone.id,
+                          value: feed.id,
                           isExpanded: true,
                           isDense: true,
                           borderRadius: BorderRadius.circular(10),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.keyboard_arrow_down,
-                            color: AppColors.navy,
+                            color: palette.navy,
                           ),
+                          // Same list, same names as the Camera tab dropdown.
                           items: [
-                            for (final z in zones)
+                            for (final item in cameraFeeds)
                               DropdownMenuItem(
-                                value: z.id,
+                                value: item.id,
                                 child: Text(
-                                  zones.indexOf(z) < cameraFeeds.length
-                                      ? cameraFeeds[zones.indexOf(z)].title
-                                      : z.name,
+                                  item.title,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.navy,
+                                    color: palette.navy,
                                   ),
                                 ),
                               ),
@@ -164,7 +163,7 @@ class MapPages extends ConsumerWidget {
                           onChanged: (id) {
                             if (id != null) {
                               ref
-                                  .read(selectedZoneIdProvider.notifier)
+                                  .read(selectedCameraIdProvider.notifier)
                                   .select(id);
                             }
                           },
@@ -172,11 +171,8 @@ class MapPages extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        zone.location,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.mist,
-                        ),
+                        location,
+                        style: TextStyle(fontSize: 11, color: palette.mist),
                       ),
                     ],
                   ),
@@ -187,7 +183,7 @@ class MapPages extends ConsumerWidget {
           // Bay grid sits edge to edge in the card, like the camera preview.
           Container(
             width: double.infinity,
-            color: AppColors.paper,
+            color: palette.paper,
             padding: const EdgeInsets.all(10),
             child: Column(
               children: [
@@ -212,13 +208,13 @@ class MapPages extends ConsumerWidget {
               ],
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
               children: [
-                _LegendDot(color: AppColors.ok, label: 'Available'),
-                SizedBox(width: 16),
-                _LegendDot(color: Color(0xFFD5DBE3), label: 'Occupied'),
+                const _LegendDot(color: AppColors.ok, label: 'Available'),
+                const SizedBox(width: 16),
+                _LegendDot(color: palette.line, label: 'Occupied'),
               ],
             ),
           ),
@@ -227,7 +223,12 @@ class MapPages extends ConsumerWidget {
     );
   }
 
-  Widget _infoCard(ParkingZone zone, List<bool> occupied, bool hasRealBays) {
+  Widget _infoCard(
+    BuildContext context,
+    CameraInferenceResult result,
+    List<bool> occupied,
+    bool hasRealBays,
+  ) {
     final firstFree = occupied.indexOf(false);
     final isFull = firstFree == -1;
 
@@ -239,13 +240,15 @@ class MapPages extends ConsumerWidget {
         ? 'No free bays right now. Pick another lot from the dropdown.'
         : hasRealBays
         ? 'Bay status updates automatically.'
-        : 'Bay layout is estimated from the lot counts until per-bay data '
-              'is available.';
+        : result.isSample
+        ? 'Showing sample data - same numbers as the Camera tab.'
+        : 'Bay layout is generated from the camera counts.';
+    final palette = context.palette;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: palette.card,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -253,15 +256,15 @@ class MapPages extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Icon(icon, color: AppColors.navy, size: 18),
+              Icon(icon, color: palette.navy, size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   heading,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
+                    color: palette.navy,
                   ),
                 ),
               ),
@@ -269,12 +272,11 @@ class MapPages extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '$detail Last update: ${formatTimestamp(zone.lastUpdated)}.',
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppColors.mist,
-              height: 1.4,
-            ),
+            result.processedAt == null
+                ? detail
+                : '$detail Last update: '
+                      '${formatTimestamp(result.processedAt!)}.',
+            style: TextStyle(fontSize: 11, color: palette.mist, height: 1.4),
           ),
         ],
       ),
@@ -282,6 +284,7 @@ class MapPages extends ConsumerWidget {
   }
 
   Widget _cameraButton(BuildContext context) {
+    final palette = context.palette;
     return SizedBox(
       width: double.infinity,
       height: 52,
@@ -289,8 +292,8 @@ class MapPages extends ConsumerWidget {
         onPressed: () =>
             Navigator.of(context).pushReplacementNamed(Routes.camera),
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.navy,
-          foregroundColor: Colors.white,
+          backgroundColor: palette.navy,
+          foregroundColor: palette.paper,
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -337,7 +340,7 @@ class _MapBay extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(4),
             // Free bays are solid green so they pop; occupied are muted grey.
-            color: occupied ? const Color(0xFFD5DBE3) : AppColors.ok,
+            color: occupied ? context.palette.line : AppColors.ok,
           ),
           child: Center(
             child: occupied
@@ -378,7 +381,7 @@ class _LegendDot extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: AppColors.navy),
+          style: TextStyle(fontSize: 11, color: context.palette.navy),
         ),
       ],
     );
