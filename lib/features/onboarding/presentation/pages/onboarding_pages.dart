@@ -5,6 +5,7 @@ import '../../../../core/di.dart';
 import '../../../settings/data/parking_notification_service.dart';
 import '../../../../routes.dart';
 import '../../../../theme/app_colors.dart';
+import '../providers/onboarding_providers.dart';
 
 /// Quick showcase shown the first time the app is opened.
 ///
@@ -172,11 +173,28 @@ class _OnboardingPagesState extends ConsumerState<OnboardingPages> {
     super.dispose();
   }
 
-  Future<void> _finish({bool goHome = true}) async {
+  Future<void> _finish() async {
     // Persist a flag so the walkthrough does not appear again.
     await ref.read(onboardingRepositoryProvider).setDone(done: true);
     if (!mounted) return;
-    Navigator.of(context).pushReplacementNamed(Routes.home);
+    // Capture the navigator before invalidating: when the walkthrough is a
+    // child of RootGate, the invalidation rebuilds (and disposes) this widget.
+    final navigator = Navigator.of(context);
+    // RootGate caches the flag read through onboardingDoneProvider. Without
+    // invalidating it, a freshly built RootGate would still see the cached
+    // first-launch `false` and replay the walkthrough — which made Skip look
+    // like it did nothing on first launch.
+    ref.invalidate(onboardingDoneProvider);
+    if (navigator.canPop()) {
+      // Opened on top of the app: close the walkthrough routes so the
+      // refreshed RootGate is visible again.
+      navigator.popUntil((route) => route.isFirst);
+    } else {
+      // Opened as the only route (tabs/replay use pushReplacementNamed, so
+      // there is nothing to pop and RootGate is not in the stack). Go through
+      // home so a fresh RootGate reads the flag we just invalidated.
+      navigator.pushReplacementNamed(Routes.home);
+    }
   }
 
   void _next() {
