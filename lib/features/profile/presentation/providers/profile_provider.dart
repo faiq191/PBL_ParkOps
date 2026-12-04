@@ -12,6 +12,16 @@ final authUserProvider = StreamProvider<User?>(
   (ref) => FirebaseAuth.instance.userChanges(),
 );
 
+/// Whether the app is running without a signed-in account (guest mode).
+///
+/// Guests start the app by skipping onboarding, so Firebase has no current
+/// user. Used to swap Logout for Login and to gate account-only screens.
+final isGuestProvider = Provider<bool>((ref) {
+  final user =
+      ref.watch(authUserProvider).value ?? FirebaseAuth.instance.currentUser;
+  return user == null;
+});
+
 class ProfileNotifier extends Notifier<UserProfile> {
   String? _uid;
 
