@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di.dart';
+import '../../../settings/data/parking_notification_service.dart';
 import '../../../../routes.dart';
 import '../../../../theme/app_colors.dart';
 
@@ -53,15 +54,30 @@ class _OnboardingPagesState extends ConsumerState<OnboardingPages> {
     ),
   ];
 
-  /// Whether the user has accepted the required permissions (UI-only demo).
+  /// Whether notification and (on Android) exact-alarm access were granted.
   bool _permissionGranted = false;
+  bool _permissionRequesting = false;
+  bool _permissionRequested = false;
 
-  /// UI-only: no real permission request, just toggles the demo state.
-  void _requestPermissions() {
-    setState(() => _permissionGranted = true);
+  Future<void> _requestPermissions() async {
+    setState(() {
+      _permissionRequesting = true;
+      _permissionRequested = true;
+    });
+    try {
+      final permitted = await ParkingNotificationService.instance
+          .requestPermission();
+      if (!mounted) return;
+      setState(() => _permissionGranted = permitted);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _permissionGranted = false);
+    } finally {
+      if (mounted) setState(() => _permissionRequesting = false);
+    }
   }
 
-  /// "Grant Permission" button + live status, shown on the Permissions slide.
+  /// Notification permission action and live status on the Permissions slide.
   Widget _buildPermissionAction() {
     return Column(
       children: [
@@ -69,15 +85,27 @@ class _OnboardingPagesState extends ConsumerState<OnboardingPages> {
           width: double.infinity,
           height: 48,
           child: OutlinedButton.icon(
-            onPressed: _requestPermissions,
-            icon: Icon(
-              _permissionGranted
-                  ? Icons.check_circle_rounded
-                  : Icons.lock_open_rounded,
-              size: 20,
-            ),
+            onPressed: _permissionRequesting ? null : _requestPermissions,
+            icon: _permissionRequesting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    _permissionGranted
+                        ? Icons.check_circle_rounded
+                        : Icons.lock_open_rounded,
+                    size: 20,
+                  ),
             label: Text(
-              _permissionGranted ? 'Permissions Granted' : 'Grant Permission',
+              _permissionRequesting
+                  ? 'Requesting…'
+                  : _permissionGranted
+                  ? 'Notifications Enabled'
+                  : _permissionRequested
+                  ? 'Try Again'
+                  : 'Enable Notifications',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
             style: OutlinedButton.styleFrom(
@@ -98,17 +126,23 @@ class _OnboardingPagesState extends ConsumerState<OnboardingPages> {
         ),
         const SizedBox(height: 8),
         Text(
-          _permissionGranted
+          _permissionRequesting
+              ? 'Please respond to the notification permission prompt.'
+              : _permissionGranted
               ? 'Thanks! You can continue to the next step.'
-              : 'You can allow the permission later from device settings.',
+              : _permissionRequested
+              ? 'You can continue without notifications, or enable notification and alarm access later in Settings.'
+              : 'Enable notifications now, or continue and decide later.',
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
-            color: _permissionGranted ? Colors.green.shade700 : AppColors.navy,
+            color: _permissionGranted && !_permissionRequesting
+                ? Colors.green.shade700
+                : AppColors.navy,
           ),
         ),
         const SizedBox(height: 14),
-        // Next — always pressable (permissions are UI-only for now).
+        // Next stays available even when notification access is declined.
         SizedBox(
           width: double.infinity,
           height: 52,
