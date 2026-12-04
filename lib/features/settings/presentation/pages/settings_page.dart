@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../../../core/providers.dart';
 import '../../../../features/auth/presentation/providers/auth_providers.dart';
@@ -20,7 +24,11 @@ class SettingsPage extends ConsumerStatefulWidget {
   ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends ConsumerState<SettingsPage> {
+class _SettingsPageState extends ConsumerState<SettingsPage>
+    with WidgetsBindingObserver {
+  final FlutterLocalNotificationsPlugin _localNotifications =
+      FlutterLocalNotificationsPlugin();
+
   String _favoriteLotId = seedZones.first.id;
   bool _dailyNotificationEnabled = false;
   int _notificationMinuteOfDay = 8 * 60;
@@ -28,10 +36,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   NotificationRepeatPreset _notificationRepeatPreset =
       NotificationRepeatPreset.everyDay;
   bool _savingNotification = false;
+  bool? _notificationsAllowed;
+  bool? _exactAlarmsAllowed;
+  String? _notificationPermissionMessage;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final preferences = ref.read(sharedPreferencesProvider);
     _favoriteLotId =
         preferences.getString(SettingsPreferenceKeys.favoriteLotId) ??
@@ -51,6 +63,126 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     _notificationRepeatPreset = notificationPresetFromMask(
       _notificationRepeatDays,
     );
+    unawaited(_refreshNotificationPermissionStatus());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshNotificationPermissionStatus());
+    }
+  }
+
+  /// Reads notification access again on entry/resume so revoked permissions
+  /// are reflected after the user returns from device settings.
+  Future<bool?> _refreshNotificationPermissionStatus() async {
+    bool? notificationsAllowed;
+    bool? exactAlarmsAllowed;
+    String? message;
+    try {
+      if (kIsWeb) return null;
+      switch (defaultTargetPlatform) {
+        case TargetPlatform.android:
+          final android = _localNotifications
+              .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin
+              >();
+          if (android == null) {
+            throw StateError('Android notification APIs are unavailable.');
+          }
+          notificationsAllowed = await android.areNotificationsEnabled();
+          exactAlarmsAllowed = await android.canScheduleExactNotifications();
+          if (notificationsAllowed != true) {
+            message = 'Notifications are disabled for ParkOps. Enable them in app settings to receive daily summaries.';
+          } else if (exactAlarmsAllowed != true) {
+            message = 'Allow alarms and reminders for ParkOps to deliver scheduled summaries.';
+          }
+        case TargetPlatform.iOS:
+          final ios = _localNotifications
+              .resolvePlatformSpecificImplementation<
+                IOSFlutterLocalNotificationsPlugin
+              >();
+          if (ios == null) {
+            throw StateError('iOS notification APIs are unavailable.');
+          }
+          final permissions = await ios.checkPermissions();
+          notificationsAllowed = permissions?.isAlertEnabled ?? false;
+          if (notificationsAllowed != true) {
+            message = 'Notifications are disabled for ParkOps. Enable them in app settings to receive daily summaries.';
+          }
+        case TargetPlatform.macOS:
+          final macOS = _localNotifications
+              .resolvePlatformSpecificImplementation<
+                MacOSFlutterLocalNotificationsPlugin
+              >();
+          if (macOS == null) {
+            throw StateError('macOS notification APIs are unavailable.');
+          }
+          final permissions = await macOS.checkPermissions();
+          notificationsAllowed = permissions?.isAlertEnabled ?? false;
+          if (notificationsAllowed != true) {
+            message = 'Notifications are disabled for ParkOps. Enable them in app settings to receive daily summaries.';
+          }
+        case TargetPlatform.fuchsia:
+        case TargetPlatform.linux:
+        case TargetPlatform.windows:
+          return null;
+      }
+    } on Object {
+      notificationsAllowed = false;
+      exactAlarmsAllowed = null;
+      message = 'Could not verify notification access. Check your device settings to use daily summaries.';
+    }
+
+    if (!mounted) return null;
+    setState(() {
+      _notificationsAllowed = notificationsAllowed;
+      _exactAlarmsAllowed = exactAlarmsAllowed;
+      _notificationPermissionMessage = message;
+    });
+    return notificationsAllowed == true &&
+        (exactAlarmsAllowed == null || exactAlarmsAllowed == true);
+  }
+
+  Future<void> _openNotificationSettings() async {
+    try {
+      final opened = await _localNotifications.openAppNotificationSettings();
+      if (opened == false && mounted) {
+        _showMessage(
+          'Could not open notification settings. Open device Settings > Apps > ParkOps.',
+        );
+      }
+    } on Object {
+      _showMessage(
+        'Could not open notification settings. Open device Settings > Apps > ParkOps.',
+      );
+    }
+  }
+
+  Future<void> _openExactAlarmSettings() async {
+    try {
+      final android = _localNotifications
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (android == null) {
+        _showMessage('Android alarm settings are unavailable.');
+        return;
+      }
+      // This system settings screen is opened only after the user taps the
+      // explicit action below; enabling a schedule never requests permission.
+      await android.requestExactAlarmsPermission();
+    } on Object {
+      _showMessage(
+        'Could not open alarm settings. Open device Settings > Apps > ParkOps > Alarms & reminders.',
+      );
+    }
   }
 
   TimeOfDay get _notificationTime => TimeOfDay(
@@ -214,17 +346,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
     setState(() => _savingNotification = true);
     try {
-      final notificationService = ParkingNotificationService.instance;
-      if (enableAfterSave) {
-        final permitted = await notificationService.requestPermission();
-        if (!mounted) return;
-        if (!permitted) {
-          _showMessage(
-            'Allow notifications and scheduled alarms in device settings to receive daily updates.',
-          );
-          return;
-        }
+      final permissionsAvailable = await _refreshNotificationPermissionStatus();
+      if (!mounted) return;
+      if (permissionsAvailable != true) {
+        _showMessage(
+          _notificationPermissionMessage ??
+              'Notification permissions are unavailable on this device.',
+        );
+        return;
       }
+      final notificationService = ParkingNotificationService.instance;
       await notificationService.scheduleDailySummary(
         favoriteLotId: favoriteLotId,
         minuteOfDay: minuteOfDay,
@@ -471,6 +602,68 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               activeTrackColor: palette.navy,
               onChanged: _savingNotification ? null : _toggleDailyNotification,
             ),
+            if (_notificationPermissionMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 10),
+                child: Container(
+                  key: const ValueKey('notification-permission-warning'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.amber.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.notifications_off_outlined,
+                            color: AppColors.navy,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _notificationPermissionMessage!,
+                              style: const TextStyle(
+                                color: AppColors.navy,
+                                fontSize: 13,
+                                height: 1.4,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 0,
+                        children: [
+                          if (_notificationsAllowed != true)
+                            TextButton.icon(
+                              key: const ValueKey('open-notification-settings'),
+                              onPressed: _openNotificationSettings,
+                              icon: const Icon(Icons.settings_outlined),
+                              label: const Text('Open notification settings'),
+                            ),
+                          if (defaultTargetPlatform == TargetPlatform.android &&
+                              _exactAlarmsAllowed != true)
+                            TextButton.icon(
+                              key: const ValueKey('open-exact-alarm-settings'),
+                              onPressed: _openExactAlarmSettings,
+                              icon: const Icon(Icons.alarm_outlined),
+                              label: const Text('Open alarm settings'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ]),
           const SizedBox(height: 22),
           _sectionTitle('Display'),
