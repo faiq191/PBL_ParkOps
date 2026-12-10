@@ -1,0 +1,38 @@
+name: Flutter tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter analyze --no-fatal-infos
+
+      - name: Run unit and widget tests
+        run: flutter test --reporter expanded
+
+  ml-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install lightweight test deps
+        run: python -m pip install --upgrade pip pytest numpy opencv-python-headless
+
+      - name: Run ML module unit tests
+        run: python -m pytest cloud-inference/tests/test_detection_logic.py cloud-inference/tests/test_frame_enhancement.py -v

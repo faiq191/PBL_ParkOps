@@ -2,11 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pbl_parkops/core/providers.dart';
+import 'package:pbl_parkops/features/profile/data/models/user_profile.dart';
+import 'package:pbl_parkops/features/profile/presentation/providers/profile_provider.dart';
 import 'package:pbl_parkops/features/settings/data/settings_preference_keys.dart';
 import 'package:pbl_parkops/features/settings/presentation/pages/settings_page.dart';
 import 'package:pbl_parkops/routes.dart';
 import 'package:pbl_parkops/widgets/parkops_app_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Static profile so the app bar never reaches Firebase in tests.
+class _FakeProfile extends ProfileNotifier {
+  @override
+  UserProfile build() => UserProfile(
+    name: 'Test User',
+    email: 'test@example.com',
+    bio: '',
+    nim: '12345678',
+  );
+}
 
 void main() {
   testWidgets('settings dropdown opens preferences and display controls', (
@@ -21,7 +34,11 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          profileProvider.overrideWith(_FakeProfile.new),
+          isGuestProvider.overrideWithValue(false),
+        ],
         child: MaterialApp(
           routes: Routes.all,
           home: const Scaffold(
@@ -60,7 +77,11 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          profileProvider.overrideWith(_FakeProfile.new),
+          isGuestProvider.overrideWithValue(false),
+        ],
         child: const MaterialApp(home: SettingsPage()),
       ),
     );
