@@ -7,17 +7,27 @@ import 'package:pbl_parkops/features/settings/data/parking_notification_service.
 
 void main() {
   test('daily summary includes favorite lot count and every lot count', () {
+    // The app's lots are its cameras (see dummy_parking_data.dart), so the
+    // favorite lot id is a camera id, not an old hand-written "lot1".
+    final favorite = seedZones.firstWhere(
+      (zone) => zone.id == cameraFeeds[1].id,
+    );
     final content = ParkingNotificationContent.fromZones(
       zones: seedZones,
-      favoriteLotId: 'lot1',
+      favoriteLotId: favorite.id,
     );
 
-    expect(content.title, '18 spaces available at Graha Polinema');
     expect(
-      content.body,
-      'Graha Polinema: 18 available · North Lot: 4 available · '
-      'South Lot: 0 available',
+      content.title,
+      '${favorite.availableSlots} spaces available at ${favorite.name}',
     );
+    // Every lot is listed in the body, not only the favorite one.
+    for (final zone in seedZones) {
+      expect(
+        content.body,
+        contains('${zone.name}: ${zone.availableSlots} available'),
+      );
+    }
   });
 
   test('daily summary rejects a favorite lot that is not in the data', () {
