@@ -29,9 +29,27 @@ class ParkOpsAppBar extends ConsumerWidget implements PreferredSizeWidget {
     navigator.pushNamedAndRemoveUntil(Routes.login, (_) => false);
   }
 
+  /// Accounts are required for Profile and Settings; guests get a prompt
+  /// instead of a screen they cannot use.
+  void _requireLogin(BuildContext context, String screen) {
+    final navigator = Navigator.of(context);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('You must login first to open $screen.'),
+          action: SnackBarAction(
+            label: 'Login',
+            onPressed: () => navigator.pushNamed(Routes.login),
+          ),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(profileProvider);
+    final isGuest = ref.watch(isGuestProvider);
     final hasAvatar =
         user.avatarPath != null && File(user.avatarPath!).existsSync();
     final palette = context.palette;
@@ -71,9 +89,19 @@ class ParkOpsAppBar extends ConsumerWidget implements PreferredSizeWidget {
           onSelected: (value) {
             // Updated routing logic to handle the profile selection
             if (value == 'profile') {
+              if (isGuest) {
+                _requireLogin(context, 'Profile');
+                return;
+              }
               Navigator.of(context).pushNamed(Routes.profile);
             } else if (value == 'settings') {
+              if (isGuest) {
+                _requireLogin(context, 'Settings');
+                return;
+              }
               Navigator.of(context).pushNamed(Routes.settings);
+            } else if (value == 'login') {
+              Navigator.of(context).pushNamed(Routes.login);
             } else if (value == 'logout') {
               _logout(context, ref);
             }
@@ -102,16 +130,28 @@ class ParkOpsAppBar extends ConsumerWidget implements PreferredSizeWidget {
                 ],
               ),
             ),
-            PopupMenuItem(
-              value: 'logout',
-              child: Row(
-                children: [
-                  Icon(Icons.logout_rounded, color: palette.navy),
-                  const SizedBox(width: 12),
-                  Text('Logout', style: TextStyle(color: palette.navy)),
-                ],
+            if (isGuest)
+              PopupMenuItem(
+                value: 'login',
+                child: Row(
+                  children: [
+                    Icon(Icons.login_rounded, color: palette.navy),
+                    const SizedBox(width: 12),
+                    Text('Login', style: TextStyle(color: palette.navy)),
+                  ],
+                ),
+              )
+            else
+              PopupMenuItem(
+                value: 'logout',
+                child: Row(
+                  children: [
+                    Icon(Icons.logout_rounded, color: palette.navy),
+                    const SizedBox(width: 12),
+                    Text('Logout', style: TextStyle(color: palette.navy)),
+                  ],
+                ),
               ),
-            ),
           ],
           child: Padding(
             padding: const EdgeInsets.only(right: 16),

@@ -1,30 +1,62 @@
-// This is a basic Flutter widget test.
+// Smoke test for the shared bottom navigation bar.
 //
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+// The previous file was the untouched `flutter create` counter template, which
+// tested a `MyApp` counter that does not exist in ParkOps. Replaced with a real
+// behaviour test: tab labels, route switching, and the "already on this tab"
+// guard introduced by the DV-3 route refactor.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pbl_parkops/routes.dart';
+import 'package:pbl_parkops/widgets/app_bottom_nav.dart';
 
-import 'package:pbl_parkops/main.dart';
+Widget _host({required int currentIndex}) {
+  return MaterialApp(
+    routes: {
+      Routes.camera: (_) => const Scaffold(body: Text('camera page')),
+      Routes.map: (_) => const Scaffold(body: Text('map page')),
+      Routes.info: (_) => const Scaffold(body: Text('info page')),
+    },
+    home: Scaffold(
+      body: const Text('home page'),
+      bottomNavigationBar: AppBottomNav(currentIndex: currentIndex),
+    ),
+  );
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('bottom nav shows the four tab labels', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(_host(currentIndex: 0));
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Map'), findsOneWidget);
+    expect(find.text('Info'), findsOneWidget);
+    expect(find.text('home page'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  testWidgets('tapping Map replaces the current page', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(_host(currentIndex: 0));
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('Map'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('map page'), findsOneWidget);
+    expect(find.text('home page'), findsNothing);
+  });
+
+  testWidgets('tapping the active tab keeps the current page', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(_host(currentIndex: 0));
+
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('home page'), findsOneWidget);
   });
 }

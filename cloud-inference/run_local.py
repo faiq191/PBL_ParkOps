@@ -23,10 +23,31 @@ def _positive_integer(value: str) -> int:
     return parsed
 
 
+def _non_negative_integer(value: str) -> int:
+    parsed = int(value)
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must not be negative")
+    return parsed
+
+
 def _confidence(value: str) -> float:
     parsed = float(value)
     if not 0 <= parsed <= 1:
         raise argparse.ArgumentTypeError("must be between 0 and 1")
+    return parsed
+
+
+def _non_negative_float(value: str) -> float:
+    parsed = float(value)
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must not be negative")
+    return parsed
+
+
+def _positive_float(value: str) -> float:
+    parsed = float(value)
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("must be greater than zero")
     return parsed
 
 
@@ -73,6 +94,37 @@ def _arguments() -> argparse.Namespace:
         "--show-classes",
         action="store_true",
         help="Load the model, print its class labels, and exit",
+    )
+    parser.add_argument(
+        "--no-enhance",
+        action="store_true",
+        help="Send the raw camera frame to detection without sharpening",
+    )
+    parser.add_argument(
+        "--sharpen-amount",
+        type=_non_negative_float,
+        default=1.0,
+        help="Unsharp mask strength; 0 disables sharpening (default: 1.0)",
+    )
+    parser.add_argument(
+        "--sharpen-sigma",
+        type=_positive_float,
+        default=3.0,
+        help="Unsharp mask blur radius in pixels (default: 3.0)",
+    )
+    parser.add_argument(
+        "--target-width",
+        type=_non_negative_integer,
+        default=640,
+        help=(
+            "Upscale frames narrower than this before detection; "
+            "0 keeps the original size (default: 640)"
+        ),
+    )
+    parser.add_argument(
+        "--clahe",
+        action="store_true",
+        help="Apply CLAHE contrast equalisation for dark or low-contrast feeds",
     )
     parser.add_argument(
         "--once",
@@ -125,6 +177,11 @@ def main() -> None:
     os.environ["GOOGLE_CLOUD_PROJECT"] = args.project
     os.environ["CONFIDENCE_THRESHOLD"] = str(args.confidence)
     os.environ["YOLO_DEVICE"] = args.device
+    os.environ["ENHANCE_ENABLED"] = "0" if args.no_enhance else "1"
+    os.environ["SHARPEN_AMOUNT"] = str(args.sharpen_amount)
+    os.environ["SHARPEN_SIGMA"] = str(args.sharpen_sigma)
+    os.environ["ENHANCE_TARGET_WIDTH"] = str(args.target_width)
+    os.environ["ENHANCE_CLAHE"] = "1" if args.clahe else "0"
     if args.show_classes:
         for class_id, label in get_model_classes().items():
             print(f"{class_id}: {label}")

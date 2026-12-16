@@ -1,23 +1,34 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pbl_parkops/features/parking/data/camera_feeds.dart';
+import 'package:pbl_parkops/features/parking/data/dummy_parking_data.dart';
 import 'package:pbl_parkops/features/parking/data/seed_zones.dart';
 import 'package:pbl_parkops/features/parking/domain/entities/camera_inference_result.dart';
+import 'package:pbl_parkops/features/parking/domain/entities/parking_zone.dart';
 import 'package:pbl_parkops/features/settings/data/parking_notification_content.dart';
-import 'package:pbl_parkops/features/settings/data/parking_notification_service.dart';
 
 void main() {
   test('daily summary includes favorite lot count and every lot count', () {
+    // The app's lots are its cameras (see dummy_parking_data.dart), so the
+    // favorite lot id is a camera id, not an old hand-written "lot1".
+    final favorite = seedZones.firstWhere(
+      (zone) => zone.id == cameraFeeds[1].id,
+    );
     final content = ParkingNotificationContent.fromZones(
       zones: seedZones,
-      favoriteLotId: 'lot1',
+      favoriteLotId: favorite.id,
     );
 
-    expect(content.title, '18 spaces available at Graha Polinema');
     expect(
-      content.body,
-      'Graha Polinema: 18 available · North Lot: 4 available · '
-      'South Lot: 0 available',
+      content.title,
+      '${favorite.availableSlots} spaces available at ${favorite.name}',
     );
+    // Every lot is listed in the body, not only the favorite one.
+    for (final zone in seedZones) {
+      expect(
+        content.body,
+        contains('${zone.name}: ${zone.availableSlots} available'),
+      );
+    }
   });
 
   test('daily summary rejects a favorite lot that is not in the data', () {
@@ -30,37 +41,61 @@ void main() {
     );
   });
 
-  test('live summary uses ML counts instead of seeded demo availability', () {
-    final content = buildSummaryContent(
+  test('live summary preserves the favorite-lot notification format', () {
+    final zones = [
+      for (final zone in seedZones)
+        ParkingZone(
+          id: zone.id,
+          name: zone.id == cameraFeeds[1].id
+              ? 'Renamed Tokyo Parking'
+              : zone.name,
+          location: zone.location,
+          totalSlots: zone.totalSlots,
+          availableSlots: zone.availableSlots,
+          lastUpdated: zone.lastUpdated,
+          cameraImageUrl: zone.cameraImageUrl,
+        ),
+    ];
+    final content = ParkingNotificationContent.fromInferenceResults(
       results: [
         _mlResult(cameraFeeds[0].id, vehicles: 3, emptySpaces: 7),
         _mlResult(cameraFeeds[1].id, vehicles: 5, emptySpaces: 2),
       ],
-      favoriteLotName: 'Graha Polinema',
+      zones: zones,
+      favoriteLotId: cameraFeeds[1].id,
     );
 
-    expect(content.title, '9 spaces detected by parking cameras');
+    expect(content.title, '2 spaces available at Renamed Tokyo Parking');
     expect(
       content.body,
-      contains('Graha Polinema · '
-          '${cameraFeeds[0].title}: 7 empty · '
-          '${cameraFeeds[1].title}: 2 empty · '
-          '8 vehicles detected'),
+      '${zones[0].name}: 7 available · Renamed Tokyo Parking: 2 available',
     );
-    // The seeded numbers (18 / 4 / 0) must not leak into the notification.
-    expect(content.body, isNot(contains('18 available')));
   });
 
-  test('live summary omits the favorite label when it is unavailable', () {
-    final content = buildSummaryContent(
-      results: [_mlResult(cameraFeeds[0].id, vehicles: 1, emptySpaces: 1)],
-      favoriteLotName: null,
-    );
+  test(
+    'live summary ignores sample counts and requires a live favorite result',
+    () {
+      final content = ParkingNotificationContent.fromInferenceResults(
+        results: [
+          _mlResult(cameraFeeds[1].id, vehicles: 5, emptySpaces: 2),
+          dummyInferenceFor(cameraFeeds[0].id),
+        ],
+        zones: seedZones,
+        favoriteLotId: cameraFeeds[1].id,
+      );
 
-    expect(content.title, '1 space detected by parking cameras');
-    expect(content.body, isNot(contains('Graha Polinema')));
-    expect(content.body, contains('1 vehicle detected'));
-  });
+      expect(content.title, '2 spaces available at ${seedZones[1].name}');
+      expect(content.body, '${seedZones[1].name}: 2 available');
+      expect(
+        () => ParkingNotificationContent.fromInferenceResults(
+          results: [dummyInferenceFor(cameraFeeds[1].id)],
+          zones: seedZones,
+          favoriteLotId: cameraFeeds[1].id,
+        ),
+        throwsStateError,
+      );
+    },
+  );
 }
 
 CameraInferenceResult _mlResult(

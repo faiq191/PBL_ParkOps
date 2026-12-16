@@ -14,8 +14,13 @@ const cameraFeeds = [
     pageUrl: 'https://www.opentopia.com/webcam/17921?viewmode=livevideo',
   ),
   CameraFeed(
-    id: 'opentopia-17917',
-    title: 'Parking - Tokyo',
-    pageUrl: 'https://www.opentopia.com/webcam/17917?viewmode=livevideo',
+    id: 'youtube-1vhtYFrjxBw',
+    title: 'Zao Ropeway Parking No.1 - Yamagata',
+    pageUrl: 'https://www.youtube.com/watch?v=1vhtYFrjxBw',
+  ),
+  CameraFeed(
+    id: 'youtube-_1PfF1v9GJc',
+    title: 'Kusatsu Onsen Free Parking - Gunma',
+    pageUrl: 'https://www.youtube.com/watch?v=_1PfF1v9GJc',
   ),
 ];

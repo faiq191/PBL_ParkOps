@@ -32,10 +32,15 @@ const Map<String, DummyCameraStats> dummyCameraStats = {
     occupied: 30,
     location: 'Tokyo, Japan',
   ),
-  'opentopia-17917': DummyCameraStats(
-    available: 6,
-    occupied: 14,
-    location: 'Tokyo, Japan',
+  'youtube-1vhtYFrjxBw': DummyCameraStats(
+    available: 4,
+    occupied: 8,
+    location: 'Yamagata, Japan',
+  ),
+  'youtube-_1PfF1v9GJc': DummyCameraStats(
+    available: 4,
+    occupied: 8,
+    location: 'Gunma, Japan',
   ),
 };
 
