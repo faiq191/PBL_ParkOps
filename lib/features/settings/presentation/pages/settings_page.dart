@@ -552,7 +552,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              subtitle: const Text('Local demo availability for now'),
+              subtitle: const Text(
+                'Uses the latest live camera results when saved',
+              ),
               trailing: TextButton(
                 onPressed: _savingNotification ? null : _chooseNotificationTime,
                 child: Text(_notificationTime.format(context)),
