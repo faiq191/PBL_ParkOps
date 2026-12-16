@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pbl_parkops/core/providers.dart';
+import 'package:pbl_parkops/features/parking/data/camera_feeds.dart';
+import 'package:pbl_parkops/features/parking/domain/entities/parking_zone.dart';
+import 'package:pbl_parkops/features/parking/presentation/providers/parking_providers.dart';
 import 'package:pbl_parkops/features/profile/data/models/user_profile.dart';
 import 'package:pbl_parkops/features/profile/presentation/providers/profile_provider.dart';
 import 'package:pbl_parkops/features/settings/data/settings_preference_keys.dart';
@@ -38,6 +41,7 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(preferences),
           profileProvider.overrideWith(_FakeProfile.new),
           isGuestProvider.overrideWithValue(false),
+          zonesStreamProvider.overrideWith((ref) => Stream.value(_testZones())),
         ],
         child: MaterialApp(
           routes: Routes.all,
@@ -58,6 +62,7 @@ void main() {
     expect(find.text('Camera preferences'), findsOneWidget);
     expect(find.text('Detection overlay'), findsOneWidget);
     expect(find.text('Favorite lot'), findsOneWidget);
+    expect(find.text('Current Firestore Lot Name'), findsOneWidget);
     expect(find.text('Daily notification'), findsOneWidget);
     expect(find.text('Send daily summary'), findsOneWidget);
     expect(find.text('Display'), findsOneWidget);
@@ -81,6 +86,7 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(preferences),
           profileProvider.overrideWith(_FakeProfile.new),
           isGuestProvider.overrideWithValue(false),
+          zonesStreamProvider.overrideWith((ref) => Stream.value(_testZones())),
         ],
         child: const MaterialApp(home: SettingsPage()),
       ),
@@ -101,3 +107,15 @@ void main() {
     );
   });
 }
+
+List<ParkingZone> _testZones() => [
+  ParkingZone(
+    id: defaultCameraId,
+    name: 'Current Firestore Lot Name',
+    location: 'Test location',
+    totalSlots: 10,
+    availableSlots: 5,
+    lastUpdated: DateTime(2026),
+    cameraImageUrl: '',
+  ),
+];
