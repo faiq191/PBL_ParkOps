@@ -495,35 +495,51 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               onChanged: _setCameraOverlay,
             ),
             Divider(height: 1, color: palette.line),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                'Favorite lot',
-                style: TextStyle(
-                  color: palette.navy,
-                  fontWeight: FontWeight.w600,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Favorite lot',
+                    style: TextStyle(
+                      color: palette.navy,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: zonesAsync.when(
+                    data: (zones) => Text(
+                      zones.isEmpty
+                          ? 'No parking lots available.'
+                          : 'Used for your daily parking summary',
+                    ),
+                    loading: () => const Text('Loading parking lots...'),
+                    error: (_, _) => const Text('Could not load parking lots.'),
+                  ),
                 ),
-              ),
-              subtitle: zonesAsync.when(
-                data: (zones) => Text(
-                  zones.isEmpty
-                      ? 'No parking lots available.'
-                      : 'Used for your daily parking summary',
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, right: 8, bottom: 8),
+                  child: DropdownButton<String>(
+                    key: const ValueKey('favorite-lot-setting'),
+                    isExpanded: true,
+                    value: favoriteLotExists ? _favoriteLotId : null,
+                    items: [
+                      for (final zone in zones)
+                        DropdownMenuItem(
+                          value: zone.id,
+                          child: Text(
+                            zone.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: _savingNotification || zones.isEmpty
+                        ? null
+                        : _setFavoriteLot,
+                  ),
                 ),
-                loading: () => const Text('Loading parking lots...'),
-                error: (_, _) => const Text('Could not load parking lots.'),
-              ),
-              trailing: DropdownButton<String>(
-                key: const ValueKey('favorite-lot-setting'),
-                value: favoriteLotExists ? _favoriteLotId : null,
-                items: [
-                  for (final zone in zones)
-                    DropdownMenuItem(value: zone.id, child: Text(zone.name)),
-                ],
-                onChanged: _savingNotification || zones.isEmpty
-                    ? null
-                    : _setFavoriteLot,
-              ),
+              ],
             ),
             Divider(height: 1, color: palette.line),
             ListTile(
