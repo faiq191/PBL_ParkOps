@@ -8,7 +8,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../../../core/providers.dart';
 import '../../../../features/auth/presentation/providers/auth_providers.dart';
-import '../../../../features/parking/data/seed_zones.dart';
+import '../../../../features/parking/data/camera_feeds.dart';
+import '../../../../features/parking/domain/entities/parking_zone.dart';
+import '../../../../features/parking/presentation/providers/parking_providers.dart';
 import '../../../../routes.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../widgets/parkops_app_bar.dart';
@@ -29,7 +31,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
 
-  String _favoriteLotId = seedZones.first.id;
+  String _favoriteLotId = defaultCameraId;
   bool _dailyNotificationEnabled = false;
   int _notificationMinuteOfDay = 8 * 60;
   int _notificationRepeatDays = everyDayNotificationRepeatMask;
@@ -47,10 +49,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     final preferences = ref.read(sharedPreferencesProvider);
     _favoriteLotId =
         preferences.getString(SettingsPreferenceKeys.favoriteLotId) ??
-        seedZones.first.id;
-    if (!seedZones.any((zone) => zone.id == _favoriteLotId)) {
-      _favoriteLotId = seedZones.first.id;
-    }
+        defaultCameraId;
     _dailyNotificationEnabled =
         preferences.getBool(SettingsPreferenceKeys.dailyNotificationEnabled) ??
         false;
@@ -457,6 +456,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   Widget build(BuildContext context) {
     final cameraOverlayEnabled = ref.watch(cameraOverlayPreferenceProvider);
     final darkMode = ref.watch(darkModePreferenceProvider);
+    final zonesAsync = ref.watch(zonesStreamProvider);
+    final zones = zonesAsync.value ?? const <ParkingZone>[];
+    final favoriteLotExists = zones.any((zone) => zone.id == _favoriteLotId);
     final palette = context.palette;
     return Scaffold(
       backgroundColor: palette.paper,
@@ -493,27 +495,51 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
               onChanged: _setCameraOverlay,
             ),
             Divider(height: 1, color: palette.line),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                'Favorite lot',
-                style: TextStyle(
-                  color: palette.navy,
-                  fontWeight: FontWeight.w600,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Favorite lot',
+                    style: TextStyle(
+                      color: palette.navy,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: zonesAsync.when(
+                    data: (zones) => Text(
+                      zones.isEmpty
+                          ? 'No parking lots available.'
+                          : 'Used for your daily parking summary',
+                    ),
+                    loading: () => const Text('Loading parking lots...'),
+                    error: (_, _) => const Text('Could not load parking lots.'),
+                  ),
                 ),
-              ),
-              subtitle: const Text('Used for your daily parking summary'),
-              trailing: DropdownButton<String>(
-                key: const ValueKey('favorite-lot-setting'),
-                value: _favoriteLotId,
-                // WIP: replace seedZones with zonesStreamProvider when the
-                // parking-lot choices are backed by Firebase.
-                items: [
-                  for (final zone in seedZones)
-                    DropdownMenuItem(value: zone.id, child: Text(zone.name)),
-                ],
-                onChanged: _setFavoriteLot,
-              ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, right: 8, bottom: 8),
+                  child: DropdownButton<String>(
+                    key: const ValueKey('favorite-lot-setting'),
+                    isExpanded: true,
+                    value: favoriteLotExists ? _favoriteLotId : null,
+                    items: [
+                      for (final zone in zones)
+                        DropdownMenuItem(
+                          value: zone.id,
+                          child: Text(
+                            zone.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: _savingNotification || zones.isEmpty
+                        ? null
+                        : _setFavoriteLot,
+                  ),
+                ),
+              ],
             ),
             Divider(height: 1, color: palette.line),
             ListTile(
@@ -526,7 +552,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              subtitle: const Text('Local demo availability for now'),
+              subtitle: const Text(
+                'Uses the latest live camera results when saved',
+              ),
               trailing: TextButton(
                 onPressed: _savingNotification ? null : _chooseNotificationTime,
                 child: Text(_notificationTime.format(context)),
