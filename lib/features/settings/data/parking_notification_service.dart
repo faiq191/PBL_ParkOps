@@ -8,6 +8,7 @@ import 'package:timezone/timezone.dart' as timezone;
 import '../../parking/data/camera_feeds.dart';
 import '../../parking/data/repositories/parking_repository_impl.dart';
 import '../../parking/domain/entities/camera_inference_result.dart';
+import '../../parking/domain/entities/parking_zone.dart';
 import '../../parking/domain/repositories/parking_repository.dart';
 import 'notification_repeat.dart';
 import 'parking_notification_content.dart';
@@ -87,8 +88,7 @@ class ParkingNotificationService {
     _ensureSupportedPlatform();
     await _ensureInitialized();
 
-    // The ML summary is read once and reused for every selected day so adding
-    // repeat days never increases Firestore reads.
+    // The same live camera results are used for each selected day.
     final content = await _buildContent(favoriteLotId: favoriteLotId);
     final localNow = timezone.TZDateTime.now(timezone.local);
 
@@ -133,33 +133,31 @@ class ParkingNotificationService {
     try {
       for (final feed in cameraFeeds) {
         final result = await _repository.watchCameraInference(feed.id).first;
-        if (result != null) results.add(result);
+        if (result != null && !result.isSample) results.add(result);
       }
     } on Object {
       // SettingsPage already reports StateError to the user; FirestoreFailure
       // would otherwise bypass its catch clauses.
       throw StateError('Could not load the latest ML camera results.');
     }
-    if (results.isEmpty) {
+    if (!results.any((result) => result.cameraId == favoriteLotId)) {
       throw StateError(
-        'No ML camera results are available yet. '
+        'No live ML result is available for the favorite parking lot yet. '
         'Ask the laptop operator to start the ML worker.',
       );
     }
 
-    String? favoriteLotName;
+    late final List<ParkingZone> zones;
     try {
-      final zones = await _repository.watchZones().first;
-      for (final zone in zones) {
-        if (zone.id == favoriteLotId) favoriteLotName = zone.name;
-      }
+      zones = await _repository.watchZones().first;
     } on Object {
-      // The label is optional; never block the summary because zones failed.
+      throw StateError('Could not load the current parking lot names.');
     }
 
-    return buildSummaryContent(
+    return ParkingNotificationContent.fromInferenceResults(
       results: results,
-      favoriteLotName: favoriteLotName,
+      zones: zones,
+      favoriteLotId: favoriteLotId,
     );
   }
 
@@ -220,60 +218,4 @@ class ParkingNotificationService {
       throw StateError('Could not initialize local notifications.');
     }
   }
-}
-
-/// Pure mapping from live ML results to the notification text. Kept separate
-/// so it can be tested without the notification plugin or Firestore.
-ParkingNotificationContent buildSummaryContent({
-  required List<CameraInferenceResult> results,
-  required String? favoriteLotName,
-}) {
-  final emptySpaces = results.fold<int>(
-    0,
-    (total, result) => total + result.emptySpaceCount,
-  );
-  final vehicles = results.fold<int>(
-    0,
-    (total, result) => total + result.vehicleCount,
-  );
-  final latest = results
-      .map((result) => result.processedAt)
-      .whereType<DateTime>()
-      .fold<DateTime?>(
-        null,
-        (latest, time) =>
-            latest == null || time.isAfter(latest) ? time : latest,
-      );
-
-  final spaceLabel = emptySpaces == 1 ? 'space' : 'spaces';
-  final vehicleLabel = vehicles == 1 ? 'vehicle' : 'vehicles';
-  final perCamera = results
-      .map((result) {
-        final feed = cameraFeeds.where((item) => item.id == result.cameraId);
-        final name = feed.isEmpty ? result.cameraId : feed.first.title;
-        return '$name: ${result.emptySpaceCount} empty';
-      })
-      .join(' · ');
-
-  final body = StringBuffer();
-  if (favoriteLotName != null && favoriteLotName.isNotEmpty) {
-    body.write('$favoriteLotName · ');
-  }
-  body.write(perCamera);
-  body.write(' · $vehicles $vehicleLabel detected');
-  if (latest != null) body.write(' · Updated ${_formatClock(latest)}');
-
-  return ParkingNotificationContent(
-    title: '$emptySpaces $spaceLabel detected by parking cameras',
-    body: body.toString(),
-  );
-}
-
-/// HH:MM:SS in local time, matching the clock format used on the other pages.
-String _formatClock(DateTime time) {
-  final local = time.toLocal();
-  final hour = local.hour.toString().padLeft(2, '0');
-  final minute = local.minute.toString().padLeft(2, '0');
-  final second = local.second.toString().padLeft(2, '0');
-  return '$hour:$minute:$second';
 }
