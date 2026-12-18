@@ -22,9 +22,13 @@ final parkingRepositoryProvider = Provider<ParkingRepository>((ref) {
   return ParkingRepositoryImpl(firestore: FirebaseFirestore.instance);
 });
 
+final firebaseAuthProvider = Provider<FirebaseAuth>((ref) {
+  return FirebaseAuth.instance;
+});
+
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepositoryImpl(
-    auth: FirebaseAuth.instance,
+    auth: ref.watch(firebaseAuthProvider),
     firestore: FirebaseFirestore.instance,
   );
 });

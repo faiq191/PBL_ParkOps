@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../data/models/user_profile.dart';
 
 final authUserProvider = StreamProvider<User?>(
@@ -19,7 +20,7 @@ final authUserProvider = StreamProvider<User?>(
 final isGuestProvider = Provider<bool>((ref) {
   final user =
       ref.watch(authUserProvider).value ?? FirebaseAuth.instance.currentUser;
-  return user == null;
+  return user == null || user.isAnonymous;
 });
 
 class ProfileNotifier extends Notifier<UserProfile> {
@@ -70,7 +71,8 @@ class ProfileNotifier extends Notifier<UserProfile> {
 
     final avatar = prefs.getString(_avatarKey(uid));
     state = UserProfile(
-      name: _str(data?['displayName']) ??
+      name:
+          _str(data?['displayName']) ??
           _str(data?['username']) ??
           defaults.name,
       email: defaults.email,
@@ -120,7 +122,10 @@ class ProfileNotifier extends Notifier<UserProfile> {
   }
 
   Future<String?> _persistAvatar(
-      String? path, Directory dir, String uid) async {
+    String? path,
+    Directory dir,
+    String uid,
+  ) async {
     if (path == null) return null;
     if (path.startsWith(dir.path)) return path;
     final source = File(path);

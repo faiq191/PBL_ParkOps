@@ -7,8 +7,20 @@ import '../../domain/entities/camera_inference_result.dart';
 import '../../domain/entities/parking_slot.dart';
 import '../../domain/entities/parking_zone.dart';
 
+/// Signed-in Firebase user id, or null for guests. Firestore security rules
+/// depend on this user, so data streams must restart whenever it changes;
+/// otherwise a guest's permission error stays cached after login until the
+/// whole app is restarted.
+final authUidProvider = StreamProvider<String?>((ref) {
+  return ref
+      .watch(firebaseAuthProvider)
+      .authStateChanges()
+      .map((user) => user?.uid);
+});
+
 // Stream of all parking zones (realtime from Firestore)
 final zonesStreamProvider = StreamProvider<List<ParkingZone>>((ref) {
+  ref.watch(authUidProvider.select((state) => state.value));
   return ref.watch(parkingRepositoryProvider).watchZones();
 });
 
@@ -66,6 +78,7 @@ final zoneStreamProvider = StreamProvider.family<ParkingZone, String>((
   ref,
   zoneId,
 ) {
+  ref.watch(authUidProvider.select((state) => state.value));
   return ref.watch(parkingRepositoryProvider).watchZone(zoneId);
 });
 
@@ -74,11 +87,13 @@ final slotsStreamProvider = StreamProvider.family<List<ParkingSlot>, String>((
   ref,
   zoneId,
 ) {
+  ref.watch(authUidProvider.select((state) => state.value));
   return ref.watch(parkingRepositoryProvider).watchSlots(zoneId);
 });
 
 final cameraInferenceStreamProvider =
     StreamProvider.family<CameraInferenceResult?, String>((ref, cameraId) {
+      ref.watch(authUidProvider.select((state) => state.value));
       return ref
           .watch(parkingRepositoryProvider)
           .watchCameraInference(cameraId);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'firebase_options.dart';
@@ -18,6 +19,16 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Initialize Firebase with the configuration for the current platform
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // Guests still get a read-only Firebase session so authenticated Firestore
+  // rules accept their data requests. Anonymous users stay guests everywhere
+  // (see isGuestProvider) and never see the live camera frame.
+  if (FirebaseAuth.instance.currentUser == null) {
+    try {
+      await FirebaseAuth.instance.signInAnonymously();
+    } catch (e) {
+      debugPrint('Guest sign-in failed: $e');
+    }
+  }
   // DI-3 fix: load SharedPreferences once here and expose it through a single
   // provider, so widgets never call SharedPreferences.getInstance() themselves.
   final prefs = await SharedPreferences.getInstance();

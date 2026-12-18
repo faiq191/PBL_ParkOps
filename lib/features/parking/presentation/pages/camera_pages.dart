@@ -9,6 +9,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../widgets/app_bottom_nav.dart';
 import '../../../../widgets/parkops_app_bar.dart';
 import '../../data/camera_feeds.dart';
+import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../../settings/presentation/providers/settings_providers.dart';
 import '../../domain/entities/camera_feed.dart';
 import '../../domain/entities/camera_inference_result.dart';
@@ -69,6 +70,7 @@ class _CameraPagesState extends ConsumerState<CameraPages> {
     final feed = ref.watch(selectedCameraFeedProvider);
     final inference = ref.watch(cameraInferenceStreamProvider(feed.id));
     final overlayEnabled = ref.watch(cameraOverlayPreferenceProvider);
+    final isGuest = ref.watch(isGuestProvider);
 
     return Scaffold(
       backgroundColor: context.palette.paper,
@@ -76,7 +78,7 @@ class _CameraPagesState extends ConsumerState<CameraPages> {
         section: 'Camera',
         title: 'Parking Lot Camera',
       ),
-      body: _buildBody(feed, overlayEnabled, inference),
+      body: _buildBody(feed, overlayEnabled, inference, isGuest),
       bottomNavigationBar: const AppBottomNav(currentIndex: 1),
     );
   }
@@ -85,6 +87,7 @@ class _CameraPagesState extends ConsumerState<CameraPages> {
     CameraFeed feed,
     bool overlayEnabled,
     AsyncValue<CameraInferenceResult?> inference,
+    bool isGuest,
   ) {
     final result = inference.asData?.value;
     final available = result?.emptySpaceCount;
@@ -96,7 +99,7 @@ class _CameraPagesState extends ConsumerState<CameraPages> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
       children: [
-        _cameraCard(feed, overlayEnabled, inference),
+        _cameraCard(feed, overlayEnabled, inference, isGuest),
         const SizedBox(height: 14),
         Row(
           children: [
@@ -137,6 +140,7 @@ class _CameraPagesState extends ConsumerState<CameraPages> {
     CameraFeed feed,
     bool overlayEnabled,
     AsyncValue<CameraInferenceResult?> inference,
+    bool isGuest,
   ) {
     final palette = context.palette;
     return Container(
@@ -190,39 +194,42 @@ class _CameraPagesState extends ConsumerState<CameraPages> {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Open camera feed',
-                  onPressed: () => _openCameraPage(feed),
-                  icon: Icon(Icons.open_in_new, color: palette.navy),
-                ),
+                if (!isGuest)
+                  IconButton(
+                    tooltip: 'Open camera feed',
+                    onPressed: () => _openCameraPage(feed),
+                    icon: Icon(Icons.open_in_new, color: palette.navy),
+                  ),
               ],
             ),
           ),
           _InferenceCameraFeed(
             inference: inference,
             showOverlay: overlayEnabled,
+            isGuest: isGuest,
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: Row(
-              children: [
-                Text(
-                  'Detection overlay',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: palette.navy,
+          if (!isGuest)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              child: Row(
+                children: [
+                  Text(
+                    'Detection overlay',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: palette.navy,
+                    ),
                   ),
-                ),
-                const Spacer(),
-                Switch(
-                  value: overlayEnabled,
-                  activeTrackColor: palette.navy,
-                  onChanged: _setOverlay,
-                ),
-              ],
+                  const Spacer(),
+                  Switch(
+                    value: overlayEnabled,
+                    activeTrackColor: palette.navy,
+                    onChanged: _setOverlay,
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -343,10 +350,12 @@ class _InferenceCameraFeed extends StatelessWidget {
   const _InferenceCameraFeed({
     required this.inference,
     required this.showOverlay,
+    required this.isGuest,
   });
 
   final AsyncValue<CameraInferenceResult?> inference;
   final bool showOverlay;
+  final bool isGuest;
 
   @override
   Widget build(BuildContext context) {
@@ -357,7 +366,21 @@ class _InferenceCameraFeed extends StatelessWidget {
       aspectRatio: 4 / 3,
       child: ColoredBox(
         color: const Color(0xFF4A4F55),
-        child: image == null
+        child: isGuest
+            ? const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.lock_outline, color: Colors.white70, size: 28),
+                    SizedBox(height: 8),
+                    Text(
+                      'Login to view the live camera',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ],
+                ),
+              )
+            : image == null
             ? Center(
                 child: Text(
                   result?.isSample == true

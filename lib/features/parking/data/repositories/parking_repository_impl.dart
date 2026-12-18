@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../../core/failures.dart';
@@ -79,26 +81,67 @@ class ParkingRepositoryImpl implements ParkingRepository {
   }
 
   @override
-  Stream<CameraInferenceResult?> watchCameraInference(String cameraId) async* {
+  Stream<CameraInferenceResult?> watchCameraInference(String cameraId) {
     // Demo fallback: until the ML worker publishes a result (or when
     // Firestore is unreachable) serve dummy counts for this camera, so every
     // screen shows the same numbers.
-    try {
-      await for (final snapshot
-          in firestore
-              .collection('camera_inference')
-              .doc(cameraId)
-              .snapshots()) {
-        final data = snapshot.data();
-        yield data == null
-            ? dummyInferenceFor(cameraId)
-            : CameraInferenceResultModel.fromFirestore(
-                snapshot.id,
-                data,
-              ).toEntity();
-      }
-    } on Object {
-      yield dummyInferenceFor(cameraId);
+    //
+    // Keep the stream alive across Firestore errors and retry instead of
+    // letting the generator complete. A completed stream left the provider
+    // stuck on the sample fallback until the app process was restarted.
+    late final StreamController<CameraInferenceResult?> controller;
+    StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? subscription;
+    Timer? retryTimer;
+    var closed = false;
+
+    late void Function() listen;
+
+    void scheduleRetry() {
+      if (closed || retryTimer != null) return;
+      retryTimer = Timer(const Duration(seconds: 5), () {
+        retryTimer = null;
+        listen();
+      });
     }
+
+    listen = () {
+      if (closed) return;
+      subscription = firestore
+          .collection('camera_inference')
+          .doc(cameraId)
+          .snapshots()
+          .listen(
+            (snapshot) {
+              if (closed) return;
+              final data = snapshot.data();
+              controller.add(
+                data == null
+                    ? dummyInferenceFor(cameraId)
+                    : CameraInferenceResultModel.fromFirestore(
+                        snapshot.id,
+                        data,
+                      ).toEntity(),
+              );
+            },
+            onError: (Object _) {
+              if (closed) return;
+              controller.add(dummyInferenceFor(cameraId));
+              subscription?.cancel();
+              scheduleRetry();
+            },
+            onDone: scheduleRetry,
+            cancelOnError: true,
+          );
+    };
+
+    controller = StreamController<CameraInferenceResult?>(
+      onListen: listen,
+      onCancel: () {
+        closed = true;
+        retryTimer?.cancel();
+        subscription?.cancel();
+      },
+    );
+    return controller.stream;
   }
 }
